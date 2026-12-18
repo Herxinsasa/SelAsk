@@ -15,4 +15,16 @@
 - **桌面宿主与底层**：Tauri v2 · Rust · Windows UI Automation · Win32 Hook / DPAPI
 - **前端界面**：React 19 · TypeScript · Zustand · Lucide SVG
 
-> 仓库当前仅完成初始化，待本地首轮实测验收后推送完整源码。
+## 仓库结构
+
+- `projects/selask/`：Tauri v2 + Rust 后端与 React 19 + TypeScript 前端源码及打包脚本（[pack-portable.ps1](projects/selask/scripts/pack-portable.ps1)）
+- `docs/`：基线架构规范、视觉与交互规范及 `ITER-001` 迭代设计与验证文档
+
+## 本地构建与打包（Windows 10 / 11）
+
+```powershell
+cd projects/selask
+pnpm install
+pnpm tauri build --bundles nsis
+powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/pack-portable.ps1
+```

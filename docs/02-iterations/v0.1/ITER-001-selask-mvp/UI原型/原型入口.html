@@ -1,0 +1,1991 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SelAsk v0.1 — 柔和视觉原型 · 软件 Icon · 像素宠物设计稿</title>
+  <style>
+    :root {
+      --bg: #efece6;
+      --desk: #e9e5dd;
+      --surface: #faf8f5;
+      --subtle: #f2efe9;
+      --border: #e5e0d8;
+      --border-soft: #dcd6cc;
+      --text: #2e2c29;
+      --muted: #78746c;
+      --accent: #5b5ce6;
+      --accent-hover: #4a4bd4;
+      --accent-soft: #eeeffd;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --shadow: 0 10px 28px rgba(46, 44, 41, 0.08);
+      --shadow-sm: 0 4px 12px rgba(46, 44, 41, 0.05);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #141417;
+      --desk: #18181c;
+      --surface: #1e1e23;
+      --subtle: #28282f;
+      --border: #34343d;
+      --border-soft: #42424d;
+      --text: #eceae6;
+      --muted: #9e9a92;
+      --accent: #7c7df2;
+      --accent-hover: #9192f6;
+      --accent-soft: rgba(124, 125, 242, 0.16);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.24);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "HarmonyOS Sans SC", "PingFang SC", "MiSans", "Microsoft YaHei UI", "Segoe UI Variable", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .ico {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: -2px;
+    }
+    .ico-sm { width: 13.5px; height: 13.5px; }
+
+    .proto-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .proto-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      font-size: 11.5px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .mode-tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--subtle);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .mode-tab {
+      border: none;
+      background: transparent;
+      padding: 6px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--muted);
+      font-family: inherit;
+      transition: all 0.14s ease;
+    }
+    .mode-tab.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 20px auto;
+      padding: 0 20px 44px;
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .desktop-stage {
+      background: var(--desk);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      min-height: 690px;
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 1fr 405px;
+      box-shadow: var(--shadow);
+    }
+    @media (max-width: 980px) {
+      .desktop-stage { grid-template-columns: 1fr; }
+    }
+
+    .reading-zone {
+      padding: 24px;
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .state-toolbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      box-shadow: var(--shadow-sm);
+    }
+    .state-toolbar-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      color: var(--text);
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .pill-btn:hover { background: var(--subtle); }
+    .pill-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .mock-doc {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 26px;
+      position: relative;
+      min-height: 540px;
+      box-shadow: var(--shadow-sm);
+    }
+    .mock-doc-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .selected-text {
+      background: rgba(91, 92, 230, 0.14);
+      border-bottom: 2px solid var(--accent);
+      border-radius: 4px;
+      padding: 1px 4px;
+      cursor: pointer;
+    }
+
+    /* Action Bar */
+    .action-bar-wrap {
+      margin-top: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 6px 10px;
+      box-shadow: var(--shadow);
+      animation: popIn 0.14s ease-out;
+    }
+    .action-bar-wrap.hidden { display: none; }
+    .drag-handle {
+      color: var(--muted);
+      padding: 0 3px;
+      cursor: grab;
+      display: inline-flex;
+      align-items: center;
+      opacity: 0.7;
+    }
+    .mini-pet-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: var(--subtle);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 4px 0 2px;
+    }
+    .divider-v {
+      width: 1px;
+      height: 16px;
+      background: var(--border);
+      margin: 0 4px;
+    }
+    .act-btn {
+      border: none;
+      background: transparent;
+      padding: 5px 9px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text);
+      font-family: inherit;
+      transition: background 0.12s ease;
+    }
+    .act-btn:hover { background: var(--subtle); }
+    .act-btn.primary-hint { color: var(--accent); }
+
+    /* Single Bubble */
+    .bubble-card {
+      margin-top: 14px;
+      max-width: 540px;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      animation: popIn 0.15s ease-out;
+    }
+    .bubble-card.hidden { display: none; }
+    .bubble-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--subtle);
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .bubble-head-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+    .bubble-head-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .icon-sm {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 3px 9px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.12s ease;
+    }
+    .icon-sm:hover { background: var(--subtle); }
+    .bubble-body {
+      padding: 14px 16px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .quote-collapse {
+      border-left: 3px solid var(--accent);
+      background: var(--subtle);
+      padding: 7px 11px;
+      font-size: 12px;
+      color: var(--muted);
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 12px;
+    }
+    .qa-turn {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border-soft);
+    }
+    .qa-user {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .error-box {
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.08);
+      color: #b91c1c;
+      padding: 11px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+    }
+    html[data-theme="dark"] .error-box { color: #fca5a5; }
+    .unsaved-banner {
+      border-top: 1px solid rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.10);
+      padding: 9px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      gap: 8px;
+    }
+    .bubble-foot {
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      gap: 8px;
+      background: var(--surface);
+    }
+    .wire-input {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--subtle);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+    .wire-input:focus { border-color: var(--accent); background: var(--surface); }
+
+    /* Right Drawer & Pet */
+    .pet-zone {
+      padding: 20px;
+      background: var(--desk);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      gap: 14px;
+    }
+    .drawer-card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 450px;
+      overflow: hidden;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .drawer-card.hidden { opacity: 0; transform: translateX(12px); pointer-events: none; }
+    .drawer-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--subtle);
+    }
+    .drawer-tabs { display: flex; gap: 6px; }
+    .drawer-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .wire-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      background: var(--surface);
+    }
+    .wire-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+    .sub-tabs {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .pet-dock {
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      gap: 12px;
+      position: relative;
+    }
+    .pet-context-menu {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 5px;
+      width: 168px;
+      box-shadow: var(--shadow);
+      font-size: 12.5px;
+    }
+    .menu-item {
+      padding: 6px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .menu-item-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .menu-item:hover { background: var(--subtle); }
+    .pet-widget {
+      width: 86px;
+      height: 86px;
+      border: 1px dashed var(--border-soft);
+      border-radius: 16px;
+      background: rgba(250, 248, 245, 0.55);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.14s ease;
+    }
+    html[data-theme="dark"] .pet-widget { background: rgba(30, 30, 35, 0.65); }
+    .pet-widget:hover { transform: translateY(-2px); }
+    .pet-status-tag {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .pet-toast {
+      position: absolute;
+      bottom: 94px;
+      right: 0;
+      background: #2e2c29;
+      color: #faf8f5;
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Galleries */
+    .pet-gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 18px;
+    }
+    .pet-concept-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .pet-concept-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .pet-states-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+    .pet-state-cell {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .pixel-svg {
+      image-rendering: pixelated;
+      shape-rendering: crispEdges;
+    }
+
+    .mini-pet-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .pet-pick-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      background: var(--subtle);
+    }
+    .pet-pick-item.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* App Icon Showcase */
+    .icon-sizes-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 18px;
+      padding: 14px;
+      border-radius: 12px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+    }
+    .icon-size-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .win-taskbar-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 11.5px;
+    }
+    .win-taskbar-dark { background: #1c1f26; color: #d4d4d8; }
+    .win-taskbar-light { background: #eef1f5; color: #3f3f46; border: 1px solid #d8dee6; }
+    .win-taskbar-left, .win-taskbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .confirm-modal-inline {
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.08);
+      padding: 9px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .annotation-note {
+      margin-top: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 16px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+<header class="proto-header">
+  <div class="proto-title">
+    <span id="header-app-icon"></span>
+    <strong style="font-size:15px;">SelAsk v0.1</strong>
+    <span class="badge">全矢量 SVG（兼容 Win10/11）· 浅色系软件 Icon · 6 套高辨识像素宠物</span>
+  </div>
+  <div class="header-controls">
+    <button class="pill-btn" onclick="toggleTheme()" id="theme-toggle-btn"></button>
+    <div class="mode-tabs">
+      <button class="mode-tab active" onclick="switchMainView('wireframe', this)">1. 桌面交互原型</button>
+      <button class="mode-tab" onclick="switchMainView('pets', this)">2. 像素宠物（6 套 + 自定义导入）</button>
+      <button class="mode-tab" onclick="switchMainView('appicons', this)">3. 软件 Icon（3 套浅色系实测）</button>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- VIEW 1: DESKTOP INTERACTIVE PROTOTYPE -->
+  <section id="view-wireframe" class="view-panel active">
+    <div class="desktop-stage">
+
+      <div class="reading-zone">
+        <div class="state-toolbar">
+          <span class="state-toolbar-label">划词 / 气泡走查：</span>
+          <button class="pill-btn active" onclick="setL2State('bar', this)">1. 划词动作条</button>
+          <button class="pill-btn" onclick="setL2State('bar-overflow', this)">1b. 动作折叠</button>
+          <button class="pill-btn" onclick="setL2State('loading', this)">2. 思考加载</button>
+          <button class="pill-btn" onclick="setL2State('explain', this)">3. 解释+追问</button>
+          <button class="pill-btn" onclick="setL2State('archive', this)">4. 直归档感悟</button>
+          <button class="pill-btn" onclick="setL2State('unsaved', this)">5. 防误关保护</button>
+          <button class="pill-btn" onclick="setL2State('error', this)">6. 报错兜底</button>
+        </div>
+
+        <div class="mock-doc">
+          <div class="mock-doc-bar">
+            <span>前台窗口：Chrome — Designing Data-Intensive Applications</span>
+            <span>点击高亮选段可重现动作条（全按钮均采用矢量 SVG，不依赖系统 Emoji）</span>
+          </div>
+          <p>
+            In a distributed system, <span class="selected-text" onclick="setL2State('bar')">idempotency ensures that performing an operation multiple times has the same effect as performing it once</span>, which is critical for safe retries over unreliable networks.
+          </p>
+
+          <!-- Action Bar (100% Vector SVG icons for Win10/11 compatibility) -->
+          <div id="action-bar" class="action-bar-wrap">
+            <span class="drag-handle" title="拖拽调整位置" id="ico-grip"></span>
+            <span class="mini-pet-badge" id="bar-mini-pet"></span>
+            <span class="divider-v"></span>
+            <button class="act-btn" onclick="setL2State('explain')" id="btn-search"></button>
+            <button class="act-btn" onclick="setL2State('explain')" id="btn-translate"></button>
+            <button class="act-btn primary-hint" onclick="setL2State('explain')" id="btn-explain"></button>
+            <button class="act-btn" onclick="setL2State('explain')" id="btn-summary"></button>
+            <button class="act-btn" onclick="setL2State('archive')" id="btn-archive"></button>
+            <span id="extra-actions" style="display:none; align-items:center; gap:2px;">
+              <button class="act-btn" id="btn-polish"></button>
+              <button class="act-btn" id="btn-more"></button>
+            </span>
+            <button class="act-btn" onclick="showToast('已复制选中原文')" id="btn-copy"></button>
+            <span class="divider-v"></span>
+            <button class="act-btn" onclick="setL2State('closed')" title="关闭" id="btn-close-bar"></button>
+          </div>
+
+          <!-- Single Interaction Bubble -->
+          <div id="bubble-card" class="bubble-card hidden">
+            <div class="bubble-head">
+              <span class="bubble-head-title" id="bubble-mode-label"></span>
+              <div class="bubble-head-actions">
+                <button class="icon-sm" onclick="showToast('已复制回复')" id="bubble-btn-copy"></button>
+                <button class="icon-sm" id="bubble-top-archive" onclick="setL2State('archive')"></button>
+                <button class="icon-sm" onclick="setL2State('closed')" id="bubble-btn-close"></button>
+              </div>
+            </div>
+
+            <div class="bubble-body" id="bubble-body-content"></div>
+
+            <div id="unsaved-guard" class="unsaved-banner" style="display:none;">
+              <span id="unsaved-text"></span>
+              <span style="display:flex; gap:5px;">
+                <button class="icon-sm" onclick="confirmArchiveSave()">保存并关闭</button>
+                <button class="icon-sm" onclick="setL2State('closed')">直接放弃</button>
+              </span>
+            </div>
+
+            <div class="bubble-foot">
+              <input id="bubble-input" class="wire-input" placeholder="输入追问问题（Enter 发送）..." />
+              <button id="bubble-submit-btn" class="pill-btn active" onclick="handleBubbleSubmit()">发送</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Drawer + Pet -->
+      <div class="pet-zone">
+        <div class="state-toolbar">
+          <span class="state-toolbar-label">抽屉走查：</span>
+          <button class="pill-btn active" onclick="setDrawer('settings')">侧滑设置</button>
+          <button class="pill-btn" onclick="setDrawer('history')">侧滑历史</button>
+          <button class="pill-btn" onclick="setDrawer('history-empty')">历史空态</button>
+          <button class="pill-btn" onclick="setDrawer('hidden')">收起抽屉</button>
+        </div>
+
+        <div id="drawer-card" class="drawer-card">
+          <div class="drawer-head">
+            <div class="drawer-tabs">
+              <button id="dtab-settings" class="pill-btn active" onclick="setDrawer('settings')"></button>
+              <button id="dtab-history" class="pill-btn" onclick="setDrawer('history')"></button>
+            </div>
+            <button class="icon-sm" onclick="setDrawer('hidden')" id="drawer-btn-close"></button>
+          </div>
+          <div class="drawer-body" id="drawer-body"></div>
+        </div>
+
+        <div class="pet-dock">
+          <div id="pet-toast" class="pet-toast" style="display:none;">已归档至 2026-12-17.md</div>
+
+          <div class="pet-context-menu" id="pet-context-menu"></div>
+
+          <div class="pet-widget" onclick="cyclePetState()" title="点击预览切换宠物状态">
+            <div id="dock-pet-svg"></div>
+            <span class="pet-status-tag" id="dock-pet-state-text">待机态</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="annotation-note">
+      <strong>Windows 10 / 11 兼容性强化：</strong>
+      全界面已彻底移除系统 Unicode Emoji 依赖，所有功能图标（搜索、翻译、解释、总结、归档、复制、关闭、设置、历史、暂停等）全部改用内置 <code>1.75px</code> 圆头线性 SVG 矢量图标，确保 Windows 10 与 Windows 11 渲染完全一致、不出现方块或旧版黑白图标错位。
+    </div>
+  </section>
+
+  <!-- VIEW 2: PIXEL PET GALLERY (6 CLEAR PETS) -->
+  <section id="view-pets" class="view-panel">
+    <div class="state-toolbar" style="margin-bottom:16px;">
+      <span class="state-toolbar-label">内置 6 套极简高辨识宠物：</span>
+      <span>新增圆润软萌的「像素小章鱼」，与小幽灵、小咖啡杯、极简小电视、小云朵、小台灯组成 6 套内置角色，支持自由切换与自定义导入。</span>
+    </div>
+
+    <div class="pet-gallery-grid" id="pet-gallery"></div>
+
+    <div class="pet-concept-card" style="margin-top:18px;">
+      <div class="wire-row">
+        <strong>用户自定义导入宠物包（类似 Codex / Buddy 扩展方式）</strong>
+        <button class="pill-btn active" onclick="simulateCustomImport()">模拟导入自定义像素宠物</button>
+      </div>
+      <div style="font-size:12.5px; color:var(--muted);">
+        支持导入本地目录或 <code>.json</code> 宠物包，按 5 个状态（<code>idle</code> / <code>thinking</code> / <code>happy</code> / <code>error</code> / <code>sleep</code>）映射单帧或多帧 PNG / SVG / 16×16 像素点阵，缺省状态自动回退待机帧。
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: APP ICON DESIGN -->
+  <section id="view-appicons" class="view-panel">
+    <div class="state-toolbar" style="margin-bottom:16px;">
+      <span class="state-toolbar-label">SelAsk 浅色系软件 Icon 候选（3 套）：</span>
+      <span>全部换为清爽浅色系圆角徽标，实测 Windows 10/11 桌面（64px）、任务栏（32px/24px）与系统托盘（16px）在深/浅任务栏下的清晰度：</span>
+    </div>
+
+    <div class="pet-gallery-grid" id="appicon-gallery"></div>
+
+    <div class="annotation-note">
+      <strong>交付格式规划：</strong>
+      确认最终 Icon 方案后，开发阶段将产出标准矢量源文件（<code>.svg</code>）及 Windows 多分辨率 <code>.ico</code>（内置 <code>16×16</code>、<code>24×24</code>、<code>32×32</code>、<code>48×48</code>、<code>256×256</code> 五档像素对齐位图），保障 Win10/11 桌面、任务栏和托盘均锐利清晰。
+    </div>
+  </section>
+
+</div>
+
+<script>
+  // Pure inline vector SVG icons (Lucide-style, 1.75px rounded stroke, 100% Win10/Win11 consistent)
+  const ICONS = {
+    grip: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/></svg>`,
+    search: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+    translate: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>`,
+    sparkle: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>`,
+    summary: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/></svg>`,
+    archive: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>`,
+    copy: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    close: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+    settings: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    history: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
+    pause: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+    play: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+    tray: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`,
+    moon: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+    sun: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+    warn: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+    retry: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>`,
+    more: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>`,
+    wand: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M3 21l9-9M12.2 6.2 11 5"/></svg>`,
+    pet: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="4"/><path d="M9 11h.01M15 11h.01"/><path d="M10 14.5c1 .8 3 .8 4 0"/></svg>`,
+    upload: `<svg class="ico ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>`
+  };
+
+  // 3 Light-Toned SelAsk App Icon Candidates (Crisp SVG for .ico 16/24/32/48/256px)
+  const APP_ICONS = [
+    {
+      id: 'pastel-select',
+      name: 'Icon 方案 A · 浅晴蓝划词星芒（浅色重绘版）',
+      desc: '将方案 1 全面转为清爽浅晴空冰蓝底 + 马卡龙柔蓝高亮选区 + 暖杏金星芒，轻盈通透，深浅任务栏都干净利落。',
+      render: (size) => `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="igLightA_${size}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#F8FAFF"/>
+              <stop offset="100%" stop-color="#E3ECFF"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#igLightA_${size})" stroke="#C8DAFA" stroke-width="2"/>
+          <rect x="13" y="21" width="22" height="7" rx="3.5" fill="#6888F6"/>
+          <rect x="13" y="34" width="33" height="7" rx="3.5" fill="#A8BFFF"/>
+          <rect x="13" y="45" width="19" height="5" rx="2.5" fill="#CEDAF7"/>
+          <path d="M46 11 L48.7 17.8 L55.5 20.5 L48.7 23.2 L46 30 L43.3 23.2 L36.5 20.5 L43.3 17.8 Z" fill="#F5B942"/>
+        </svg>`
+    },
+    {
+      id: 'cream-s-mark',
+      name: 'Icon 方案 B · 浅奶油「S」星光徽标',
+      desc: '柔和暖奶油纸白底 + 圆润海盐青蓝几何「S」+ 暖金小星点，精品效率软件气质，缩到 16px 托盘最耐看。',
+      render: (size) => `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="igLightB_${size}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#FFFDF8"/>
+              <stop offset="100%" stop-color="#F3EDE0"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#igLightB_${size})" stroke="#E2D8C5" stroke-width="2"/>
+          <path d="M40 21 C40 16.8 35.5 15 30.5 15 C24.2 15 20 18.2 20 22.8 C20 27.6 24.5 29.6 31.2 31.2 C38 32.8 42.5 35.2 42.5 40.6 C42.5 45.8 37.5 49 30.2 49 C24.2 49 19.5 46.6 18.5 42.5"
+                fill="none" stroke="#4D7EA8" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M47 12 L48.8 16.5 L53.3 18.3 L48.8 20.1 L47 24.6 L45.2 20.1 L40.7 18.3 L45.2 16.5 Z" fill="#F2B138"/>
+        </svg>`
+    },
+    {
+      id: 'mint-cursor',
+      name: 'Icon 方案 C · 浅薄荷划词光标卡',
+      desc: '清透浅薄荷雾白底 + 白色圆角微卡片 + 薄荷高亮选区 + 右下小鼠标光标，柔和清爽、一眼看懂划词交互。',
+      render: (size) => `
+        <svg width="${size}" height="${size}" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="igLightC_${size}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#F3FCF8"/>
+              <stop offset="100%" stop-color="#DCF4E9"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#igLightC_${size})" stroke="#BBE4D1" stroke-width="2"/>
+          <rect x="11" y="13" width="38" height="30" rx="8" fill="#FFFFFF" stroke="#CBE9DB" stroke-width="1.8"/>
+          <rect x="17" y="21" width="24" height="6" rx="3" fill="#5CC49A"/>
+          <rect x="17" y="31" width="16" height="4.5" rx="2.25" fill="#D5EBE0"/>
+          <path d="M36 33 L38.5 52 L43.5 46.2 L51.5 45.2 Z" fill="#3B4754" stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round"/>
+        </svg>`
+    }
+  ];
+
+  // 16x16 Pixel Pets (6 ultra-clear, unmistakable silhouettes)
+  const PALETTE = {
+    '.': null,
+    'K': '#2e2c29',
+    'W': '#faf8f5',
+    'C': '#f1ece3',
+    'S': '#33374d',
+    'D': '#62667a',
+    'L': '#e6f2fb',
+    'B': '#5b5ce6',
+    'I': '#93c5fd',
+    'Y': '#f5b942',
+    'M': '#34d399',
+    'R': '#ef4444',
+    'P': '#f9a8d4',
+    'T': '#fb7185',
+    'A': '#b08968', // coffee liquid
+    'G': '#c7d2fe', // soft ghost tint
+    'O': '#f4978e', // pastel coral octopus
+    'Q': '#fbc4ab', // light peach highlight
+    'V': '#c4b5fd', // sleepy pastel lavender
+  };
+
+  const PET_DEFS = [
+    {
+      id: 'octo',
+      name: '内置 1 · 像素小章鱼（Octo-Buddy · 新增）',
+      desc: '柔珊瑚粉圆脑袋 + 四条软萌小触手，轮廓生动一眼可辨，思考冒蓝点，开心举触手冒星。',
+      states: {
+        idle: [
+          '................',
+          '.....KKKKKK.....',
+          '...KKOOOOOOKK...',
+          '..KOOQQOOOOOOK..',
+          '.KOOQOOOOOOOOOK.',
+          '.KOOOOOOOOOOOOK.',
+          '.KOOOKOOOOKOOOK.',
+          '.KOOOKOOOOKOOOK.',
+          '.KOOPOOOOOOPOOK.',
+          '..KOOOOOOOOOOK..',
+          '..KKKKKKKKKKKK..',
+          '.KOOK.KOOK.KOOK.',
+          '.KOOK.KOOK.KOOK.',
+          '..KK...KK...KK..',
+          '................',
+          '................'
+        ],
+        thinking: [
+          '.....I..I..I....',
+          '.....KKKKKK.....',
+          '...KKOOOOOOKK...',
+          '..KOOQQOOOOOOK..',
+          '.KOOOOOOOOOOOOK.',
+          '.KOOOBOOOOBOOOK.',
+          '.KOOOBOOOOBOOOK.',
+          '.KOOOOOOOOOOOOK.',
+          '..KOOOOOOOOOOK..',
+          '..KKKKKKKKKKKK..',
+          '.KOOK.KOOK.KOOK.',
+          '.KOOK.KOOK.KOOK.',
+          '..KK...KK...KK..',
+          '................',
+          '................',
+          '................'
+        ],
+        happy: [
+          '..Y..........Y..',
+          '.....KKKKKK.....',
+          '...KKOOOOOOKK...',
+          '..KOOQQOOOOOOK..',
+          '.KOOOOOOOOOOOOK.',
+          '.KOOOKOOOOKOOOK.',
+          '.KOOKOKKKOKOOKK.',
+          '.KOOPOOOOOOPOOK.',
+          '..KOOOOOOOOOOK..',
+          '.KKOOOOOOOOOOKK.',
+          'KOOK.KOOK.KOOK.K',
+          '.KK..KOOK..KK...',
+          '......KK........',
+          '................',
+          '................',
+          '................'
+        ],
+        error: [
+          '......RRRR......',
+          '.....KKKKKK.....',
+          '...KKVVVVVVKK...',
+          '..KVVVVVVVVVVK..',
+          '.KVVVVVVVVVVVVK.',
+          '.KVVKVVVVVVKVVK.',
+          '.KVVVKVVVVKVVVK.',
+          '.KVVKVVVVVVKVVK.',
+          '..KVVVKKKKVVVK..',
+          '..KKKKKKKKKKKK..',
+          '.KVVK.KVVK.KVVK.',
+          '.KVVK.KVVK.KVVK.',
+          '..KK...KK...KK..',
+          '................',
+          '................',
+          '................'
+        ],
+        sleep: [
+          '...........I..I.',
+          '.....KKKKKK..I..',
+          '...KKVVVVVVKK...',
+          '..KVVVVVVVVVVK..',
+          '.KVVVVVVVVVVVVK.',
+          '.KVVVVVVVVVVVVK.',
+          '.KVVKKVVVVKKVVK.',
+          '.KVVVVVVVVVVVVK.',
+          '..KVVVVVVVVVVK..',
+          '..KKKKKKKKKKKK..',
+          '.KVVK.KVVK.KVVK.',
+          '..KK...KK...KK..',
+          '................',
+          '................',
+          '................',
+          '................'
+        ]
+      }
+    },
+    {
+      id: 'ghost',
+      name: '内置 2 · 像素小幽灵（Ghost-Buddy）',
+      desc: '经典圆顶波浪下摆轮廓，16×16 辨识度拉满；呆萌轻盈，思考亮蓝星，开心冒粉腮红。',
+      states: {
+        idle: [
+          '................',
+          '.....KKKKKK.....',
+          '...KKWWWWWWKK...',
+          '..KWWWWWWWWWWK..',
+          '..KWWLWWWWWWWK..',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWKWWWWKWWWK.',
+          '.KWWWKWWWWKWWWK.',
+          '.KWWPWWWWWWPWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWKWWKKWWKWWK.',
+          '.KK..KK..KK..KK.',
+          '................',
+          '................'
+        ],
+        thinking: [
+          '.....I..I..I....',
+          '.....KKKKKK.....',
+          '...KKWWWWWWKK...',
+          '..KWWWWWWWWWWK..',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWBWWWWBWWWK.',
+          '.KWWWBWWWWBWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWKWWKKWWKWWK.',
+          '.KK..KK..KK..KK.',
+          '................',
+          '................',
+          '................'
+        ],
+        happy: [
+          '..Y..........Y..',
+          '.....KKKKKK.....',
+          '...KKWWWWWWKK...',
+          '..KWWWWWWWWWWK..',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWKWWWWWWKWWK.',
+          '.KWKWWKWWKWWKWK.',
+          '.KWWPWWWWWWPWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWKWWKKWWKWWK.',
+          '.KK..KK..KK..KK.',
+          '................',
+          '................',
+          '................'
+        ],
+        error: [
+          '......RRRR......',
+          '.....KKKKKK.....',
+          '...KKGGGGGGKK...',
+          '..KGGGGGGGGGGK..',
+          '.KGGGGGGGGGGGGK.',
+          '.KGGKGGGGGGKGGK.',
+          '.KGGGKGGGGKGGGK.',
+          '.KGGKGGGGGGKGGK.',
+          '.KGGGGKKKKGGGGK.',
+          '.KGGGGGGGGGGGGK.',
+          '.KGGGGGGGGGGGGK.',
+          '.KGGKGGKKGGKGGK.',
+          '.KK..KK..KK..KK.',
+          '................',
+          '................',
+          '................'
+        ],
+        sleep: [
+          '...........I..I.',
+          '.....KKKKKK..I..',
+          '...KKLLLLLLKK...',
+          '..KLLLLLLLLLLK..',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLKKLLLLKKLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLKLLKKLLKLLK.',
+          '.KK..KK..KK..KK.',
+          '................',
+          '................',
+          '................'
+        ]
+      }
+    },
+    {
+      id: 'mug',
+      name: '内置 3 · 像素小咖啡杯（Mug-Buddy）',
+      desc: '书桌学习标配：奶白咖啡杯 + 侧面把手 + 袅袅像素热气，开心冒爱心，暂停变冷杯打盹。',
+      states: {
+        idle: [
+          '.....I....I.....',
+          '....I....I......',
+          '.....I....I.....',
+          '................',
+          '..KKKKKKKKKK....',
+          '.KAAAAAAAAAAK...',
+          '.KKKKKKKKKKKKKK.',
+          '.KCCCCCCCCCCK.KK',
+          '.KCCKCCCCKCCK..K',
+          '.KCCKCCCCKCCK..K',
+          '.KCPCCCCCCPCK.KK',
+          '.KCCCCCCCCCCKK..',
+          '.KCCCCCCCCCCK...',
+          '..KKKKKKKKKK....',
+          '................',
+          '................'
+        ],
+        thinking: [
+          '...Y..I..I..Y...',
+          '.....I....I.....',
+          '....I....I......',
+          '................',
+          '..KKKKKKKKKK....',
+          '.KAAAAAAAAAAK...',
+          '.KKKKKKKKKKKKKK.',
+          '.KCCCCCCCCCCK.KK',
+          '.KCCBCCCCBCCK..K',
+          '.KCCBCCCCBCCK..K',
+          '.KCCCCCCCCCCK.KK',
+          '.KCCCCCCCCCCKK..',
+          '.KCCCCCCCCCCK...',
+          '..KKKKKKKKKK....',
+          '................',
+          '................'
+        ],
+        happy: [
+          '.....TT..TT.....',
+          '....TTTTTTTT....',
+          '.....TTTTTT.....',
+          '.......TT.......',
+          '..KKKKKKKKKK....',
+          '.KAAAAAAAAAAK...',
+          '.KKKKKKKKKKKKKK.',
+          '.KCCCCCCCCCCK.KK',
+          '.KCKCKCCKCKCK..K',
+          '.KCPCCCCCCPCK..K',
+          '.KCCCCCCCCCCK.KK',
+          '.KCCCCCCCCCCKK..',
+          '.KCCCCCCCCCCK...',
+          '..KKKKKKKKKK....',
+          '................',
+          '................'
+        ],
+        error: [
+          '......RRRR......',
+          '......RRRR......',
+          '................',
+          '......RRRR......',
+          '..KKKKKKKKKK....',
+          '.KAAAAAAAAAAK...',
+          '.KKKKKKKKKKKKKK.',
+          '.KCCCCCCCCCCK.KK',
+          '.KCKCKCCKCKCK..K',
+          '.KCCKCCCCKCCK..K',
+          '.KCCCKKKKCCCK.KK',
+          '.KCCCCCCCCCCKK..',
+          '.KCCCCCCCCCCK...',
+          '..KKKKKKKKKK....',
+          '................',
+          '................'
+        ],
+        sleep: [
+          '...........I..I.',
+          '............I...',
+          '................',
+          '................',
+          '..KKKKKKKKKK....',
+          '.KDDDDDDDDDDK...',
+          '.KKKKKKKKKKKKKK.',
+          '.KCCCCCCCCCCK.KK',
+          '.KCCCCCCCCCCK..K',
+          '.KCKKCCCCKKCK..K',
+          '.KCCCCCCCCCCK.KK',
+          '.KCCCCCCCCCCKK..',
+          '.KCCCCCCCCCCK...',
+          '..KKKKKKKKKK....',
+          '................',
+          '................'
+        ]
+      }
+    },
+    {
+      id: 'tv',
+      name: '内置 4 · 极简迷你小电视（TV-Buddy）',
+      desc: '简化配色版：统一奶白机身 + 深靛蓝屏幕，纯用清晰像素表情反馈状态。',
+      states: {
+        idle: [
+          '....K......K....',
+          '.....K....K.....',
+          '......KKKK......',
+          '..KKKKKKKKKKKK..',
+          '.KCCCCCCCCCCCCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSWWSSWWSKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSSWWWWSSKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCCCCCCCCCCMCK.',
+          '..KKKKKKKKKKKK..',
+          '...KK......KK...',
+          '................'
+        ],
+        thinking: [
+          '...Y........Y...',
+          '.....K....K.....',
+          '......KKKK......',
+          '..KKKKKKKKKKKK..',
+          '.KCCCCCCCCCCCCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSWSSWSSWKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCCCCCCCCCCYCK.',
+          '..KKKKKKKKKKKK..',
+          '...KK......KK...',
+          '................'
+        ],
+        happy: [
+          '..Y..........Y..',
+          '.....K....K.....',
+          '......KKKK......',
+          '..KKKKKKKKKKKK..',
+          '.KCCCCCCCCCCCCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSWWSSWWSKCK.',
+          '.KCKSPSSSPPSKCK.',
+          '.KCKSSWWWWSSKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCCCCCCCCCCMCK.',
+          '..KKKKKKKKKKKK..',
+          '..KK........KK..',
+          '................'
+        ],
+        error: [
+          '......RRRR......',
+          '.....K.RR.K.....',
+          '......KKKK......',
+          '..KKKKKKKKKKKK..',
+          '.KCCCCCCCCCCCCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSRRSSRRWKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKSSRRRRSSKCK.',
+          '.KCKSSSSSSSSKCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCCCCCCCCCCRCK.',
+          '..KKKKKKKKKKKK..',
+          '...KK......KK...',
+          '................'
+        ],
+        sleep: [
+          '...........I..I.',
+          '............I...',
+          '......KKKK......',
+          '..KKKKKKKKKKKK..',
+          '.KCCCCCCCCCCCCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCKDDDDDDDDKCK.',
+          '.KCKDDDDDDDDKCK.',
+          '.KCKDWWDDWWDKCK.',
+          '.KCKDDDDDDDDKCK.',
+          '.KCKDDDDDDDDKCK.',
+          '.KCKKKKKKKKKKCK.',
+          '.KCCCCCCCCCCCCK.',
+          '..KKKKKKKKKKKK..',
+          '...KK......KK...',
+          '................'
+        ]
+      }
+    },
+    {
+      id: 'cloud',
+      name: '内置 5 · 像素小云朵（Cloud-Buddy）',
+      desc: '蓬松轻盈不挡视野，开心冒星光，报错变小乌云闪电。',
+      states: {
+        idle: [
+          '................',
+          '......KKKK......',
+          '....KKWWWWKK....',
+          '...KWWWWWWWWK...',
+          '..KWWLWWWWWWWK..',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWKWWWWKWWWK.',
+          '.KWWWKWWWWKWWWK.',
+          '.KWWPWWWWWWPWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '..KWWWWWWWWWWK..',
+          '...KKKKKKKKKK...',
+          '................',
+          '................',
+          '................',
+          '................'
+        ],
+        thinking: [
+          '.....I..I..I....',
+          '......KKKK......',
+          '....KKWWWWKK....',
+          '...KWWWWWWWWK...',
+          '..KWWLWWWWWWWK..',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWKWWWWKWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '.KWWWWBWWBWWWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '..KWWWWWWWWWWK..',
+          '...KKKKKKKKKK...',
+          '................',
+          '................',
+          '................',
+          '................'
+        ],
+        happy: [
+          '..Y..........Y..',
+          '......KKKK......',
+          '....KKWWWWKK....',
+          '...KWWLWWLWWK...',
+          '..KWWWWWWWWWWK..',
+          '.KWWWKWWWWKWWWK.',
+          '.KWWKWWKKWWKWWK.',
+          '.KWWPWWWWWWPWWK.',
+          '.KWWWWWWWWWWWWK.',
+          '..KWWWWWWWWWWK..',
+          '...KKKKKKKKKK...',
+          '.....M....M.....',
+          '................',
+          '................',
+          '................',
+          '................'
+        ],
+        error: [
+          '......RRRR......',
+          '......KKKK......',
+          '....KKDDDDKK....',
+          '...KDDDDDDDDK...',
+          '..KDDDDDDDDDDK..',
+          '.KDDDKDDDDKDDDK.',
+          '.KDDDDKDDKDDDDK.',
+          '.KDDDKDDDDKDDDK.',
+          '.KDDDDDDDDDDDDK.',
+          '..KDDDDDDDDDDK..',
+          '...KKKKKKKKKK...',
+          '......YY........',
+          '.....YY.........',
+          '......Y.........',
+          '................',
+          '................'
+        ],
+        sleep: [
+          '...........I..I.',
+          '......KKKK..I...',
+          '....KKLLLLKK....',
+          '...KLLLLLLLLK...',
+          '..KLLLLLLLLLLK..',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLKKLLLLKKLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '.KLLLLLLLLLLLLK.',
+          '..KLLLLLLLLLLK..',
+          '...KKKKKKKKKK...',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................'
+        ]
+      }
+    },
+    {
+      id: 'memo',
+      name: '内置 6 · 像素小台灯（Memo-Lamp）',
+      desc: '书桌小台灯造型：思考时灯罩亮暖光，归档开心冒薄荷星。',
+      states: {
+        idle: [
+          '.....KKKKKK.....',
+          '....KBBBBBBK....',
+          '...KBBBBBBBBK...',
+          '..KBBBBBBBBBBK..',
+          '..KKKKKKKKKKKK..',
+          '....KWWWWWWK....',
+          '....KWKWWKWK....',
+          '....KWWWWWWK....',
+          '.....KKKKKK.....',
+          '.......KK.......',
+          '.......KK.......',
+          '......KKKK......',
+          '....KKCCCCKK....',
+          '...KKKKKKKKKK...',
+          '................',
+          '................'
+        ],
+        thinking: [
+          '..Y..........Y..',
+          '.....KKKKKK.....',
+          '....KYYYYYYK....',
+          '...KYYYYYYYYK...',
+          '..KYYYYYYYYYYK..',
+          '..KKKKKKKKKKKK..',
+          '....KWWWWWWK....',
+          '....KWWKKWWK....',
+          '....KWWWWWWK....',
+          '.....KKKKKK.....',
+          '.......KK.......',
+          '......KKKK......',
+          '....KKCCCCKK....',
+          '...KKKKKKKKKK...',
+          '................',
+          '................'
+        ],
+        happy: [
+          '.Y....M..M....Y.',
+          '.....KKKKKK.....',
+          '....KMMMMMMK....',
+          '...KMMMMMMMMK...',
+          '..KMMMMMMMMMMK..',
+          '..KKKKKKKKKKKK..',
+          '....KWWWWWWK....',
+          '....KWKWWKWK....',
+          '....KWPWWPWK....',
+          '.....KKKKKK.....',
+          '.......KK.......',
+          '......KKKK......',
+          '....KKCCCCKK....',
+          '...KKKKKKKKKK...',
+          '................',
+          '................'
+        ],
+        error: [
+          '......RRRR......',
+          '.....KKKKKK.....',
+          '....KRRRRRRK....',
+          '...KRRRRRRRRK...',
+          '..KRRRRRRRRRRK..',
+          '..KKKKKKKKKKKK..',
+          '....KDDDDDDK....',
+          '....KDWDDWDK....',
+          '....KDDDDDDK....',
+          '.....KKKKKK.....',
+          '.......KK.......',
+          '......KKKK......',
+          '....KKCCCCKK....',
+          '...KKKKKKKKKK...',
+          '................',
+          '................'
+        ],
+        sleep: [
+          '............I.I.',
+          '.....KKKKKK..I..',
+          '....KDDDDDDK....',
+          '...KDDDDDDDDK...',
+          '..KDDDDDDDDDDK..',
+          '..KKKKKKKKKKKK..',
+          '....KCCCCCCK....',
+          '....KCKCCKCK....',
+          '....KCCCCCCK....',
+          '.....KKKKKK.....',
+          '.......KK.......',
+          '......KKKK......',
+          '....KKCCCCKK....',
+          '...KKKKKKKKKK...',
+          '................',
+          '................'
+        ]
+      }
+    }
+  ];
+
+  let selectedPetId = 'octo';
+  let selectedAppIconId = 'pastel-select';
+  const petStatesOrder = ['idle', 'thinking', 'happy', 'error', 'sleep'];
+  const petStateNames = {
+    idle: '待机态',
+    thinking: '思考中',
+    happy: '归档开心',
+    error: '报错态',
+    sleep: '暂停睡眠'
+  };
+  let currentPetState = 'idle';
+  let paused = false;
+  let currentL2 = 'bar';
+  let currentDrawer = 'settings';
+  let currentSettingsTab = 'pet';
+  let deleteConfirmTarget = null;
+  let customPetAdded = false;
+
+  function renderPixelSvg(grid, sizePx) {
+    let rects = '';
+    for (let y = 0; y < grid.length; y++) {
+      const row = grid[y];
+      for (let x = 0; x < row.length; x++) {
+        const c = PALETTE[row[x]];
+        if (c) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${c}" />`;
+      }
+    }
+    return `<svg class="pixel-svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+  }
+
+  function hydrateStaticIcons() {
+    document.getElementById('ico-grip').innerHTML = ICONS.grip;
+    document.getElementById('btn-search').innerHTML = `${ICONS.search} 搜索`;
+    document.getElementById('btn-translate').innerHTML = `${ICONS.translate} 翻译`;
+    document.getElementById('btn-explain').innerHTML = `${ICONS.sparkle} 解释`;
+    document.getElementById('btn-summary').innerHTML = `${ICONS.summary} 总结`;
+    document.getElementById('btn-archive').innerHTML = `${ICONS.archive} 归档`;
+    document.getElementById('btn-polish').innerHTML = `${ICONS.wand} 润色`;
+    document.getElementById('btn-more').innerHTML = `更多(3) ${ICONS.more}`;
+    document.getElementById('btn-copy').innerHTML = `${ICONS.copy} 复制`;
+    document.getElementById('btn-close-bar').innerHTML = ICONS.close;
+
+    document.getElementById('bubble-btn-copy').innerHTML = `${ICONS.copy} 复制`;
+    document.getElementById('bubble-top-archive').innerHTML = `${ICONS.archive} 归档`;
+    document.getElementById('bubble-btn-close').innerHTML = ICONS.close;
+    document.getElementById('unsaved-text').innerHTML = `${ICONS.warn} 你已输入「个人感悟」尚未保存，确定关闭吗？`;
+
+    document.getElementById('dtab-settings').innerHTML = `${ICONS.settings} 设置`;
+    document.getElementById('dtab-history').innerHTML = `${ICONS.history} 历史归档`;
+    document.getElementById('drawer-btn-close').innerHTML = ICONS.close;
+    updateThemeButton();
+    renderContextMenu();
+  }
+
+  function updateThemeButton() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.getElementById('theme-toggle-btn').innerHTML = isDark
+      ? `${ICONS.sun} 切换亮色模式`
+      : `${ICONS.moon} 切换暗色模式`;
+  }
+
+  function renderContextMenu() {
+    document.getElementById('pet-context-menu').innerHTML = `
+      <div class="menu-item" onclick="togglePause()">
+        <span class="menu-item-left">${paused ? ICONS.play : ICONS.pause} ${paused ? '恢复划词' : '暂停划词'}</span>
+        <span style="color:var(--muted)">${paused ? '已暂停' : '开'}</span>
+      </div>
+      <div class="menu-item" onclick="setDrawer('history')">
+        <span class="menu-item-left">${ICONS.history} 历史归档</span><span>›</span>
+      </div>
+      <div class="menu-item" onclick="setDrawer('settings')">
+        <span class="menu-item-left">${ICONS.settings} 设置面板</span><span>›</span>
+      </div>
+      <div class="menu-item" onclick="showToast('已最小化至系统托盘')">
+        <span class="menu-item-left">${ICONS.tray} 隐藏到托盘</span>
+      </div>
+    `;
+  }
+
+  function renderAppIconDisplays() {
+    const icon = APP_ICONS.find(i => i.id === selectedAppIconId) || APP_ICONS[0];
+    document.getElementById('header-app-icon').innerHTML = icon.render(26);
+
+    const gallery = document.getElementById('appicon-gallery');
+    gallery.innerHTML = APP_ICONS.map(item => {
+      const isSel = item.id === selectedAppIconId;
+      return `
+        <div class="pet-concept-card ${isSel ? 'selected' : ''}">
+          <div class="wire-row">
+            <strong>${item.name}</strong>
+            <button class="pill-btn ${isSel ? 'active' : ''}" onclick="selectAppIcon('${item.id}')">
+              ${isSel ? '当前预览中' : '设为预览 Icon'}
+            </button>
+          </div>
+          <div style="color:var(--muted); font-size:12px;">${item.desc}</div>
+          <div class="icon-sizes-row">
+            <div class="icon-size-box">${item.render(64)}<span>64px 桌面</span></div>
+            <div class="icon-size-box">${item.render(32)}<span>32px 任务栏</span></div>
+            <div class="icon-size-box">${item.render(24)}<span>24px 小任务栏</span></div>
+            <div class="icon-size-box">${item.render(16)}<span>16px 系统托盘</span></div>
+          </div>
+          <div class="win-taskbar-strip win-taskbar-dark">
+            <div class="win-taskbar-left"><span>Win10 深色任务栏</span> ${item.render(24)}</div>
+            <div class="win-taskbar-right"><span>托盘</span> ${item.render(16)} <span>22:45</span></div>
+          </div>
+          <div class="win-taskbar-strip win-taskbar-light">
+            <div class="win-taskbar-left"><span>Win10/11 浅色任务栏</span> ${item.render(24)}</div>
+            <div class="win-taskbar-right"><span>托盘</span> ${item.render(16)} <span>22:45</span></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function selectAppIcon(id) {
+    selectedAppIconId = id;
+    renderAppIconDisplays();
+    showToast('已切换预览软件 Icon');
+  }
+
+  function renderPetDisplays() {
+    const def = PET_DEFS.find(p => p.id === selectedPetId) || PET_DEFS[0];
+    document.getElementById('bar-mini-pet').innerHTML = renderPixelSvg(def.states.idle, 16);
+    document.getElementById('dock-pet-svg').innerHTML = renderPixelSvg(def.states[currentPetState], 54);
+    document.getElementById('dock-pet-state-text').textContent = petStateNames[currentPetState];
+  }
+
+  function renderPetGallery() {
+    const container = document.getElementById('pet-gallery');
+    container.innerHTML = PET_DEFS.map(def => {
+      const isSel = def.id === selectedPetId;
+      const cells = petStatesOrder.map(st => `
+        <div class="pet-state-cell">
+          ${renderPixelSvg(def.states[st], 42)}
+          <span>${petStateNames[st]}</span>
+        </div>
+      `).join('');
+      return `
+        <div class="pet-concept-card ${isSel ? 'selected' : ''}">
+          <div class="wire-row">
+            <strong>${def.name}</strong>
+            <button class="pill-btn ${isSel ? 'active' : ''}" onclick="selectPet('${def.id}')">
+              ${isSel ? '当前预览中' : '选用此宠物'}
+            </button>
+          </div>
+          <div style="color:var(--muted); font-size:12px;">${def.desc}</div>
+          <div class="pet-states-row">${cells}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function selectPet(id) {
+    selectedPetId = id;
+    renderPetGallery();
+    renderPetDisplays();
+    renderDrawerBody();
+    showToast('已切换桌面像素宠物');
+  }
+
+  function simulateCustomImport() {
+    customPetAdded = true;
+    setDrawer('settings');
+    setSettingsTab('pet');
+    showToast('已导入自定义宠物包：my-duck.json');
+  }
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    const isDark = html.getAttribute('data-theme') === 'dark';
+    html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    updateThemeButton();
+  }
+
+  function cyclePetState() {
+    const idx = petStatesOrder.indexOf(currentPetState);
+    currentPetState = petStatesOrder[(idx + 1) % petStatesOrder.length];
+    renderPetDisplays();
+  }
+
+  function togglePause() {
+    paused = !paused;
+    currentPetState = paused ? 'sleep' : 'idle';
+    renderContextMenu();
+    renderPetDisplays();
+  }
+
+  function switchMainView(view, btn) {
+    document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('view-' + view).classList.add('active');
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('pet-toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 2400);
+  }
+
+  function setL2State(state, btn) {
+    currentL2 = state;
+    if (btn) {
+      btn.parentElement.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+    const bar = document.getElementById('action-bar');
+    const extra = document.getElementById('extra-actions');
+    const bubble = document.getElementById('bubble-card');
+    const body = document.getElementById('bubble-body-content');
+    const label = document.getElementById('bubble-mode-label');
+    const guard = document.getElementById('unsaved-guard');
+    const input = document.getElementById('bubble-input');
+    const submitBtn = document.getElementById('bubble-submit-btn');
+    const topArchive = document.getElementById('bubble-top-archive');
+
+    guard.style.display = 'none';
+    topArchive.style.display = 'inline-flex';
+
+    if (state === 'closed') {
+      bar.classList.add('hidden');
+      bubble.classList.add('hidden');
+      currentPetState = paused ? 'sleep' : 'idle';
+      renderPetDisplays();
+      return;
+    }
+
+    if (state === 'bar' || state === 'bar-overflow') {
+      bar.classList.remove('hidden');
+      bubble.classList.add('hidden');
+      extra.style.display = (state === 'bar-overflow') ? 'inline-flex' : 'none';
+      currentPetState = paused ? 'sleep' : 'idle';
+      renderPetDisplays();
+      return;
+    }
+
+    bar.classList.add('hidden');
+    bubble.classList.remove('hidden');
+
+    if (state === 'loading') {
+      currentPetState = 'thinking';
+      label.innerHTML = `${ICONS.sparkle} 解释 · 正在流式生成...`;
+      body.innerHTML = `
+        <div class="quote-collapse">原文：idempotency ensures that performing an operation multiple times...</div>
+        <div style="color:var(--muted);">正在流式生成解析中 ▊</div>
+      `;
+      input.placeholder = '生成中，可点击右侧停止...';
+      submitBtn.textContent = '停止';
+    } else if (state === 'explain') {
+      currentPetState = 'idle';
+      label.innerHTML = `${ICONS.sparkle} 解释 · DeepSeek-V3`;
+      body.innerHTML = `
+        <div class="quote-collapse">原文：idempotency ensures that performing an operation multiple times...</div>
+        <div>
+          <strong>核心含义（幂等性）：</strong><br>
+          指同一个操作执行一次和执行多次，产生的最终业务状态完全一致。因此网络抖动重试时不会造成重复扣款或重复写入。
+        </div>
+        <div class="qa-turn">
+          <div class="qa-user">追问：HTTP 里哪些方法天然要求幂等？</div>
+          <div>GET、PUT、DELETE 按语义应满足幂等；POST 通常不保证幂等，需业务层用幂等键兜底。</div>
+        </div>
+      `;
+      input.placeholder = '继续追问（Enter 发送，上下文自动延续）...';
+      submitBtn.textContent = '发送';
+    } else if (state === 'archive') {
+      currentPetState = 'idle';
+      label.innerHTML = `${ICONS.archive} 归档预览 · 将追加至 2026-12-17.md`;
+      topArchive.style.display = 'none';
+      body.innerHTML = `
+        <div class="quote-collapse">来源：Chrome - Designing Data-Intensive Applications<br>时间：2026-12-17 22:45:10</div>
+        <div class="wire-box" style="background:var(--subtle); font-size:12.5px;">
+          <strong>AI 自动注解：</strong>分布式系统中的“幂等性”确保重试安全。<br>
+          <strong>建议标签：</strong>#分布式 #架构概念
+        </div>
+      `;
+      input.placeholder = '补充你的个人感悟（读到这句的想法，可留空直接保存）...';
+      submitBtn.textContent = '保存归档';
+    } else if (state === 'unsaved') {
+      currentPetState = 'idle';
+      label.innerHTML = `${ICONS.archive} 归档预览 · 将追加至 2026-12-17.md`;
+      topArchive.style.display = 'none';
+      body.innerHTML = `
+        <div class="quote-collapse">来源：Chrome - Designing Data-Intensive Applications</div>
+        <div class="wire-box" style="background:var(--subtle); font-size:12.5px;">
+          <strong>AI 自动注解：</strong>分布式系统中的“幂等性”确保重试安全。
+        </div>
+      `;
+      input.value = '这和我之前做接口防重提交的思路刚好对上！';
+      guard.style.display = 'flex';
+      submitBtn.textContent = '保存归档';
+    } else if (state === 'error') {
+      currentPetState = 'error';
+      label.innerHTML = `${ICONS.warn} 解释 · 请求异常`;
+      body.innerHTML = `
+        <div class="error-box">
+          <strong>调用失败（401 Unauthorized）：</strong>当前绑定模型「Claude-Sonnet」的 API Key 无效或额度不足。
+          <div style="margin-top:8px; display:flex; gap:6px;">
+            <button class="icon-sm" onclick="setL2State('loading')">${ICONS.retry} 重试</button>
+            <button class="icon-sm" onclick="setDrawer('settings'); setSettingsTab('api')">${ICONS.settings} 去设置检查 Key</button>
+          </div>
+        </div>
+      `;
+      input.placeholder = '请先重试或修改配置...';
+      submitBtn.textContent = '发送';
+    }
+    renderPetDisplays();
+  }
+
+  function confirmArchiveSave() {
+    document.getElementById('bubble-input').value = '';
+    setL2State('closed');
+    currentPetState = 'happy';
+    renderPetDisplays();
+    showToast('已归档至 2026-12-17.md');
+  }
+
+  function handleBubbleSubmit() {
+    if (currentL2 === 'archive' || currentL2 === 'unsaved') {
+      confirmArchiveSave();
+    } else if (currentL2 === 'loading') {
+      setL2State('explain');
+    } else {
+      showToast('已模拟发送追问');
+    }
+  }
+
+  function setDrawer(mode) {
+    currentDrawer = mode;
+    const card = document.getElementById('drawer-card');
+    const tSet = document.getElementById('dtab-settings');
+    const tHis = document.getElementById('dtab-history');
+
+    if (mode === 'hidden') {
+      card.classList.add('hidden');
+      return;
+    }
+    card.classList.remove('hidden');
+    tSet.classList.toggle('active', mode === 'settings');
+    tHis.classList.toggle('active', mode.startsWith('history'));
+    renderDrawerBody();
+  }
+
+  function setSettingsTab(tab) {
+    currentSettingsTab = tab;
+    deleteConfirmTarget = null;
+    renderDrawerBody();
+  }
+
+  function renderDrawerBody() {
+    const body = document.getElementById('drawer-body');
+    if (currentDrawer === 'history-empty') {
+      body.innerHTML = `
+        <div class="wire-box" style="text-align:center; padding:42px 16px; color:var(--muted);">
+          <div style="margin-bottom:8px;">${renderPixelSvg(PET_DEFS[0].states.idle, 40)}</div>
+          <strong>暂无已归档记录</strong>
+          <div style="font-size:12px; margin-top:4px;">选中句子点击「归档」，开始按天沉淀学习吧</div>
+        </div>
+      `;
+      return;
+    }
+    if (currentDrawer === 'history') {
+      body.innerHTML = `
+        <div class="wire-box">
+          <div class="wire-row"><strong>2026-12-17.md</strong><button class="icon-sm" onclick="showToast('调用系统默认应用打开文件')">打开文件</button></div>
+          <div style="color:var(--muted); font-size:12px; margin-top:4px;">12:32 · 「沉淀 AI 用法/图谱用法/Skill 用法...」</div>
+        </div>
+        <div class="wire-box">
+          <div class="wire-row"><strong>2026-12-16.md</strong><button class="icon-sm" onclick="showToast('原文件已被移动或删除')">打开文件</button></div>
+          <div style="color:var(--muted); font-size:12px; margin-top:4px;">21:10 · 「idempotency ensures that performing...」</div>
+        </div>
+      `;
+      return;
+    }
+
+    const tabsHtml = `
+      <div class="sub-tabs">
+        <button class="pill-btn ${currentSettingsTab==='pet'?'active':''}" onclick="setSettingsTab('pet')">${ICONS.pet} 宠物/外观</button>
+        <button class="pill-btn ${currentSettingsTab==='api'?'active':''}" onclick="setSettingsTab('api')">API 协议</button>
+        <button class="pill-btn ${currentSettingsTab==='actions'?'active':''}" onclick="setSettingsTab('actions')">动作/URL</button>
+        <button class="pill-btn ${currentSettingsTab==='archive'?'active':''}" onclick="setSettingsTab('archive')">归档模板</button>
+        <button class="pill-btn ${currentSettingsTab==='blacklist'?'active':''}" onclick="setSettingsTab('blacklist')">黑名单</button>
+      </div>
+    `;
+
+    let content = '';
+    if (currentSettingsTab === 'pet') {
+      const petCards = PET_DEFS.map(def => `
+        <div class="pet-pick-item ${def.id===selectedPetId?'selected':''}" onclick="selectPet('${def.id}')">
+          ${renderPixelSvg(def.states.idle, 32)}
+          <div style="font-size:12px; line-height:1.3;">
+            <strong>${def.name.split('·')[1].split('（')[0].trim()}</strong>
+            <div style="color:var(--muted); font-size:11px;">${def.id===selectedPetId?'当前使用中':'点击切换'}</div>
+          </div>
+        </div>
+      `).join('');
+      content = `
+        <div class="wire-box">
+          <div style="font-weight:500; margin-bottom:8px; font-size:12.5px;">选择桌面像素宠物（内置 6 套可选）：</div>
+          <div class="mini-pet-grid">${petCards}</div>
+          ${customPetAdded ? `
+            <div class="pet-pick-item" style="margin-top:8px;">
+              ${renderPixelSvg(PET_DEFS[1].states.happy, 32)}
+              <div style="font-size:12px;"><strong>自定义导入：小鸭子包</strong><div style="color:var(--muted);font-size:11px;">my-duck.json（5 态完整）</div></div>
+            </div>
+          ` : ''}
+        </div>
+        <div class="wire-box">
+          <div class="wire-row">
+            <div>
+              <strong>导入自定义宠物</strong>
+              <div style="font-size:11.5px; color:var(--muted);">支持 JSON 点阵包或 5 态 PNG 帧目录</div>
+            </div>
+            <button class="pill-btn active" onclick="simulateCustomImport()">${ICONS.upload} 导入</button>
+          </div>
+        </div>
+        <div class="wire-box">
+          <div class="wire-row"><strong>外观主题</strong><button class="icon-sm" onclick="toggleTheme()">切换亮 / 暗 / 跟随系统</button></div>
+        </div>
+      `;
+    } else if (currentSettingsTab === 'api') {
+      content = `
+        <div class="wire-box">
+          <div class="wire-row"><strong>DeepSeek-V3（OpenAI 兼容）</strong><button class="icon-sm" onclick="showToast('连通性测试通过 (210ms)')">测速</button></div>
+          <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">BaseURL: api.deepseek.com · Key: DPAPI 已加密</div>
+        </div>
+        <div class="wire-box">
+          <div class="wire-row">
+            <strong>Claude Sonnet（Anthropic 原生）</strong>
+            <span style="display:flex; gap:4px;">
+              <button class="icon-sm" onclick="showToast('连通性测试通过')">测速</button>
+              <button class="icon-sm" onclick="deleteConfirmTarget='claude'; renderDrawerBody()">删除</button>
+            </span>
+          </div>
+          <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">BaseURL: api.anthropic.com · Key: DPAPI 已加密</div>
+        </div>
+        ${deleteConfirmTarget === 'claude' ? `
+          <div class="confirm-modal-inline">
+            <span>确认删除「Claude Sonnet」配置？</span>
+            <span><button class="icon-sm" onclick="deleteConfirmTarget=null; renderDrawerBody()">取消</button> <button class="icon-sm" onclick="deleteConfirmTarget=null; renderDrawerBody(); showToast('已删除')">确认</button></span>
+          </div>
+        ` : ''}
+        <button class="pill-btn active" style="width:100%; justify-content:center;">+ 新增 API 接口</button>
+      `;
+    } else if (currentSettingsTab === 'actions') {
+      content = `
+        <div class="wire-box">
+          <div class="wire-row"><span>${ICONS.search} <strong>搜索（浏览器 URL 模板）</strong></span><span class="badge">内置</span></div>
+          <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">https://www.google.com/search?q={{query}}</div>
+        </div>
+        <div class="wire-box">
+          <div class="wire-row"><span>${ICONS.sparkle} <strong>解释（AI Prompt）</strong></span><span>DeepSeek-V3</span></div>
+          <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">拆解难句/术语/代码，附带通俗类比...</div>
+        </div>
+        <div class="wire-row"><button class="pill-btn">+ 新增动作</button><button class="pill-btn">恢复默认</button></div>
+      `;
+    } else if (currentSettingsTab === 'archive') {
+      content = `
+        <div class="wire-box">
+          <div style="font-size:11.5px; color:var(--muted);">本地存储目录（不强绑定 Obsidian）：</div>
+          <div style="font-family:monospace; margin-top:4px;">D:\\Notes\\Daily\\</div>
+          <div style="font-size:11.5px; color:var(--muted); margin-top:8px;">按天文件名模板：<code>{{date}}.md</code></div>
+        </div>
+        <div class="wire-box">
+          <div style="font-size:11.5px; color:var(--muted); margin-bottom:4px;">Markdown 内容模板（兼容纯文本/Obsidian）：</div>
+          <pre style="margin:0; font-size:11.5px; white-space:pre-wrap; background:var(--subtle); padding:8px; border-radius:8px;">原文来源：{{source_title}}
+保存时间：{{saved_at}}
+> {{quote}}
+
+{{ai_note}}
+个人感悟：{{reflection}}</pre>
+        </div>
+      `;
+    } else {
+      content = `
+        <div class="wire-box">
+          <div style="font-weight:500; margin-bottom:6px;">应用黑名单（禁用自动弹出动作条）</div>
+          <div class="wire-row"><span>cs2.exe（全屏游戏）</span><button class="icon-sm">移除</button></div>
+          <div class="wire-row" style="margin-top:6px;"><span>mstsc.exe（远程桌面）</span><button class="icon-sm">移除</button></div>
+        </div>
+      `;
+    }
+    body.innerHTML = tabsHtml + content;
+  }
+
+  hydrateStaticIcons();
+  renderAppIconDisplays();
+  renderPetGallery();
+  renderPetDisplays();
+  renderDrawerBody();
+</script>
+</body>
+</html>
