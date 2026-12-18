@@ -1,0 +1,23 @@
+# Build artifacts & dependencies
+projects/selask/node_modules/
+projects/selask/dist/
+projects/selask/src-tauri/target/
+projects/selask/release-portable/
+
+# Runtime user data, secrets & local state
+**/data/
+config.json
+config.json.tmp
+config.json.bak.*
+history-index.json*
+.env
+.env.*
+*.key
+*.pem
+
+# OS / logs / local review credentials
+*.log
+Thumbs.db
+.DS_Store
+.claude/.review-status.json
+.claude/.build-status.json
