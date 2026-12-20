@@ -14,8 +14,8 @@ use tauri_plugin_opener::OpenerExt;
 use crate::archive::{save_archive, ArchiveSaveInput, HistoryEntry, RevealTarget, SelectionContext};
 use crate::commands::search::build_search_url;
 use crate::config::{
-    ActionItem, ApiProfileUpsertInput, AppConfigView, GeneralConfigPatch, PetState, ResetScope,
-    DEFAULT_ACTIVE_PET_ID,
+    default_roaming_data_dir, migrate_and_set_data_dir, ActionItem, ApiProfileUpsertInput,
+    AppConfigView, GeneralConfigPatch, PetState, ResetScope, DEFAULT_ACTIVE_PET_ID,
 };
 use crate::error::{AppError, ErrorCode};
 use crate::llm::{
@@ -24,18 +24,20 @@ use crate::llm::{
 };
 use crate::pets::{delete_custom_pet, export_pet_template, import_pet_pack, list_all_pets, PetSummary};
 use crate::selection::clipboard::write_clipboard_text;
-use crate::selection::worker::PhysicalRect;
+use crate::selection::worker::{CloseReason, PhysicalRect};
 use crate::state::{
-    broadcast_config_updated, broadcast_pet_status, build_app_menu, hide_drawer_internal,
-    hide_overlay_internal, hide_overlay_window_only, monitor_for_point, open_drawer_internal,
-    overlay_accepts_toast, quit_app_internal, read_autostart_enabled, read_pet_rect,
-    require_window, schedule_pet_revert, AppState, DrawerTab, HistoryUpdatedPayload,
-    LlmChunkPayload, LlmDonePayload, LlmErrorPayload, SettingsSubTab, ShowToastPayload,
-    EVT_HISTORY_UPDATED, EVT_LLM_CHUNK, EVT_LLM_DONE, EVT_LLM_ERROR, EVT_SHOW_TOAST,
+    broadcast_config_updated, broadcast_pet_status, handle_menu_event, hide_drawer_internal,
+    hide_overlay_internal, hide_overlay_window_only, list_running_desktop_apps, monitor_for_point,
+    open_drawer_internal, overlay_accepts_toast, quit_app_internal, read_autostart_enabled,
+    read_pet_rect, require_window, schedule_pet_revert, AppState, DrawerTab,
+    HistoryUpdatedPayload, LlmChunkPayload, LlmDonePayload, LlmErrorPayload, RequestClosePayload,
+    RunningAppItem, SettingsSubTab, ShowToastPayload, ToastKind, EVT_HISTORY_UPDATED,
+    EVT_LLM_CHUNK, EVT_LLM_DONE, EVT_LLM_ERROR, EVT_REQUEST_CLOSE, EVT_SHOW_PET_MENU,
+    EVT_SHOW_TOAST,
 };
 use crate::window_mgr::{
-    apply_overlay_win32_styles, compute_overlay_pos, compute_toast_pos, snap_pet_to_edge,
-    style_flags_for_state, window_raw_hwnd, OverlayMode, OverlayRuntimeState,
+    apply_overlay_win32_styles, compute_overlay_pos, compute_pet_menu_pos, compute_toast_pos,
+    snap_pet_to_edge, style_flags_for_state, window_raw_hwnd, OverlayMode, OverlayRuntimeState,
     DEFAULT_TOAST_DURATION_MS, PET_EDGE_MARGIN_LOGICAL, PET_ERROR_REVERT_MS, PET_HAPPY_REVERT_MS,
     POPUP_GAP_LOGICAL, WIN_DRAWER, WIN_OVERLAY, WIN_PET,
 };
@@ -221,6 +223,67 @@ pub fn system_copy_text(text: String) -> Result<(), AppError> {
 pub fn system_quit(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
     quit_app_internal(&app, &state);
     Ok(())
+}
+
+/// @brief List currently running desktop applications with visible top-level windows.
+#[tauri::command]
+pub fn system_list_running_apps() -> Result<Vec<RunningAppItem>, AppError> {
+    Ok(list_running_desktop_apps(std::process::id()))
+}
+
+/// @brief Open a local folder or file path in Windows File Explorer.
+#[tauri::command]
+pub fn system_open_path(app: AppHandle, path: String) -> Result<(), AppError> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::new(ErrorCode::ConfigInvalid, "路径不能为空"));
+    }
+    app.opener()
+        .open_path(trimmed, None::<&str>)
+        .map_err(|err| {
+            AppError::with_detail(
+                ErrorCode::SystemError,
+                "打开目录失败",
+                format!("open_path failed: {err}"),
+            )
+        })
+}
+
+/// @brief Migrate config/history/pets to a custom directory for standard installations (takes effect after restart).
+#[tauri::command]
+pub fn system_change_data_dir(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    target_dir: String,
+) -> Result<String, AppError> {
+    let (is_portable, app_dir, current_data_dir) = {
+        let store = state.config();
+        let p = store.paths();
+        (p.is_portable, p.app_dir.clone(), p.data_dir.clone())
+    };
+    if is_portable {
+        return Err(AppError::new(
+            ErrorCode::ConfigInvalid,
+            "便携版固定使用程序同级 data 目录，无需更改",
+        ));
+    }
+    let roaming_dir = app.path().config_dir().ok();
+    let default_roaming = default_roaming_data_dir(&app_dir, roaming_dir.as_deref());
+    let next = migrate_and_set_data_dir(
+        &current_data_dir,
+        &default_roaming,
+        Path::new(target_dir.trim()),
+    )?;
+    Ok(next.to_string_lossy().into_owned())
+}
+
+/// @brief Gracefully stop hooks and streams, then restart SelAsk.
+#[tauri::command]
+pub fn system_restart(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
+    state.mark_quitting();
+    state.llm.cancel_active();
+    state.stop_hook();
+    app.restart();
 }
 
 /// @brief Start a streaming LLM request identified by the caller-generated `request_id`.
@@ -578,25 +641,37 @@ pub fn pet_clear_error(app: AppHandle, state: State<'_, AppState>) -> Result<(),
     Ok(())
 }
 
-/// @brief Open the native Win32 context menu anchored at the cursor on the desktop pet.
+/// @brief Toggle the themed custom context menu anchored beside the desktop pet.
 #[tauri::command]
 pub fn pet_show_context_menu(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
-    let pet = require_window(&app, WIN_PET)?;
-    let paused = state.is_paused();
-    let menu = build_app_menu(&app, paused, false).map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::SystemError,
-            "构建右键菜单失败",
-            format!("build popup menu failed: {err}"),
-        )
-    })?;
-    pet.popup_menu(&menu).map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::SystemError,
-            "弹出右键菜单失败",
-            format!("popup_menu failed: {err}"),
-        )
-    })
+    if *state.overlay_state() == OverlayRuntimeState::Visible(OverlayMode::PetMenu) {
+        hide_overlay_internal(&app, &state);
+        let _ = app.emit_to(
+            WIN_OVERLAY,
+            EVT_REQUEST_CLOSE,
+            RequestClosePayload {
+                reason: CloseReason::OutsideClick,
+            },
+        );
+        return Ok(());
+    }
+    if state.was_pet_menu_closed_within(Duration::from_millis(250)) {
+        return Ok(());
+    }
+    let _ = app.emit_to(WIN_OVERLAY, EVT_SHOW_PET_MENU, ());
+    Ok(())
+}
+
+/// @brief Execute a desktop pet custom menu action and dismiss the menu overlay.
+#[tauri::command]
+pub fn pet_exec_menu_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action_id: String,
+) -> Result<(), AppError> {
+    hide_overlay_internal(&app, &state);
+    handle_menu_event(&app, action_id.trim());
+    Ok(())
 }
 
 /// @brief Switch the reusable `overlay` window mode, Win32 extended styles, size, position, and visibility.
@@ -620,23 +695,35 @@ pub fn overlay_set_mode(
     let w_logical = sanitize_logical(logical_width);
     let h_logical = sanitize_logical(logical_height);
 
-    let (x, y, phys_w, phys_h) = if mode == OverlayMode::Toast {
-        let pet_rect = read_pet_rect(&app);
-        let center = (pet_rect.x + pet_rect.width / 2, pet_rect.y + pet_rect.height / 2);
-        let (work_area, scale) = monitor_for_point(&app, center);
-        let pw = (w_logical * scale).round() as i32;
-        let ph = (h_logical * scale).round() as i32;
-        let gap = (POPUP_GAP_LOGICAL * scale).round() as i32;
-        let (px, py) = compute_toast_pos(pet_rect, (pw, ph), work_area, gap);
-        (px, py, pw, ph)
-    } else {
-        let anchor = *state.active_anchor();
-        let (work_area, scale) = monitor_for_point(&app, anchor);
-        let pw = (w_logical * scale).round() as i32;
-        let ph = (h_logical * scale).round() as i32;
-        let gap = (POPUP_GAP_LOGICAL * scale).round() as i32;
-        let (px, py) = compute_overlay_pos(anchor, (pw, ph), work_area, gap);
-        (px, py, pw, ph)
+    let (x, y, phys_w, phys_h) = match mode {
+        OverlayMode::Toast => {
+            let pet_rect = read_pet_rect(&app);
+            let center = (pet_rect.x + pet_rect.width / 2, pet_rect.y + pet_rect.height / 2);
+            let (work_area, scale) = monitor_for_point(&app, center);
+            let pw = (w_logical * scale).round() as i32;
+            let ph = (h_logical * scale).round() as i32;
+            let gap = (POPUP_GAP_LOGICAL * scale).round() as i32;
+            let (px, py) = compute_toast_pos(pet_rect, (pw, ph), work_area, gap);
+            (px, py, pw, ph)
+        }
+        OverlayMode::PetMenu => {
+            let pet_rect = read_pet_rect(&app);
+            let center = (pet_rect.x + pet_rect.width / 2, pet_rect.y + pet_rect.height / 2);
+            let (work_area, scale) = monitor_for_point(&app, center);
+            let pw = (w_logical * scale).round() as i32;
+            let ph = (h_logical * scale).round() as i32;
+            let (px, py) = compute_pet_menu_pos(pet_rect, (pw, ph), work_area, scale);
+            (px, py, pw, ph)
+        }
+        OverlayMode::ActionBar | OverlayMode::BubblePassive | OverlayMode::BubbleInteractive => {
+            let anchor = *state.active_anchor();
+            let (work_area, scale) = monitor_for_point(&app, anchor);
+            let pw = (w_logical * scale).round() as i32;
+            let ph = (h_logical * scale).round() as i32;
+            let gap = (POPUP_GAP_LOGICAL * scale).round() as i32;
+            let (px, py) = compute_overlay_pos(anchor, (pw, ph), work_area, gap);
+            (px, py, pw, ph)
+        }
     };
 
     let runtime_state = OverlayRuntimeState::Visible(mode);
@@ -689,12 +776,20 @@ pub fn overlay_show_toast(
     state: State<'_, AppState>,
     message: String,
     duration_ms: Option<u64>,
+    kind: Option<ToastKind>,
 ) -> Result<(), AppError> {
     if !overlay_accepts_toast(&state) {
         return Ok(());
     }
     let epoch = state.toast().begin();
-    let _ = app.emit_to(WIN_OVERLAY, EVT_SHOW_TOAST, ShowToastPayload { message });
+    let _ = app.emit_to(
+        WIN_OVERLAY,
+        EVT_SHOW_TOAST,
+        ShowToastPayload {
+            message,
+            kind: kind.unwrap_or(ToastKind::Ok),
+        },
+    );
     let wait_ms = duration_ms
         .unwrap_or(DEFAULT_TOAST_DURATION_MS)
         .clamp(MIN_TOAST_DURATION_MS, MAX_TOAST_DURATION_MS);

@@ -3,10 +3,10 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { History, Settings, X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, History, Info, Settings, X } from "lucide-react";
 import { tauriIpc } from "@/services/ipc";
 import { useAppStore } from "@/stores/appStore";
-import type { DrawerTab, SettingsSubTab } from "@/types/contract";
+import type { DrawerTab, SettingsSubTab, ToastKind } from "@/types/contract";
 import { ActionsSettingsTab } from "@/windows/drawer/ActionsSettingsTab";
 import { ApiSettingsTab } from "@/windows/drawer/ApiSettingsTab";
 import { ArchiveSettingsTab } from "@/windows/drawer/ArchiveSettingsTab";
@@ -16,12 +16,12 @@ import { SystemSettingsTab } from "@/windows/drawer/SystemSettingsTab";
 import "@/windows/drawer/drawer.css";
 
 interface DrawerNotice {
-  kind: "ok" | "err";
+  kind: ToastKind;
   message: string;
 }
 
 const SETTINGS_TABS: readonly { id: SettingsSubTab; label: string }[] = [
-  { id: "pet", label: "外观" },
+  { id: "pet", label: "通用" },
   { id: "api", label: "API" },
   { id: "actions", label: "动作" },
   { id: "archive", label: "归档" },
@@ -42,10 +42,20 @@ export function DrawerApp({ openSignal }: DrawerAppProps) {
 
   const [tab, setTab] = useState<DrawerTab>("settings");
   const [subTab, setSubTab] = useState<SettingsSubTab>("pet");
+  const [pendingDataDir, setPendingDataDir] = useState<string | null>(null);
   const [notice, setNotice] = useState<DrawerNotice | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
-  const notify = useCallback((kind: "ok" | "err", message: string) => {
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+        noticeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const notify = useCallback((kind: ToastKind, message: string) => {
     setNotice({ kind, message });
     if (noticeTimerRef.current !== null) {
       window.clearTimeout(noticeTimerRef.current);
@@ -53,7 +63,7 @@ export function DrawerApp({ openSignal }: DrawerAppProps) {
     noticeTimerRef.current = window.setTimeout(() => {
       setNotice(null);
       noticeTimerRef.current = null;
-    }, 3000);
+    }, 2200);
   }, []);
 
   const refreshHistory = useCallback(async () => {
@@ -132,28 +142,14 @@ export function DrawerApp({ openSignal }: DrawerAppProps) {
         </div>
 
         {notice && (
-          <div
-            className={`drawer-notice ${notice.kind === "ok" ? "drawer-notice-ok" : "drawer-notice-err"}`}
-            role="status"
-          >
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {notice.message}
+          <div className={`drawer-notice drawer-notice-${notice.kind}`} role="status">
+            <span className="drawer-notice-icon" aria-hidden="true">
+              {notice.kind === "ok" && <CheckCircle2 size={13.5} strokeWidth={2.1} />}
+              {notice.kind === "err" && <AlertCircle size={13.5} strokeWidth={2.1} />}
+              {notice.kind === "warn" && <AlertTriangle size={13.5} strokeWidth={2.1} />}
+              {notice.kind === "info" && <Info size={13.5} strokeWidth={2.1} />}
             </span>
-            <button
-              type="button"
-              style={{
-                border: "none",
-                background: "transparent",
-                color: "inherit",
-                cursor: "pointer",
-                padding: 0,
-                display: "inline-flex",
-                flexShrink: 0,
-              }}
-              onClick={() => setNotice(null)}
-            >
-              <X size={12} />
-            </button>
+            <span className="drawer-notice-text">{notice.message}</span>
           </div>
         )}
 
@@ -179,7 +175,13 @@ export function DrawerApp({ openSignal }: DrawerAppProps) {
                 ))}
               </div>
 
-              {subTab === "pet" && <PetSettingsTab notify={notify} />}
+              {subTab === "pet" && (
+                <PetSettingsTab
+                  notify={notify}
+                  pendingDataDir={pendingDataDir}
+                  onPendingDataDirChange={setPendingDataDir}
+                />
+              )}
               {subTab === "api" && <ApiSettingsTab notify={notify} />}
               {subTab === "actions" && <ActionsSettingsTab notify={notify} />}
               {subTab === "archive" && <ArchiveSettingsTab notify={notify} />}

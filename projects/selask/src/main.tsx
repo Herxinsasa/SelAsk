@@ -118,7 +118,20 @@ function RootRouter({ label }: { label: WindowLabel }) {
           })();
         });
         await addTargeted<ShowToastEvent>(EVENT_NAMES.SHOW_TOAST, (payload) => {
-          overlayStore.getState().handleShowToast(payload.message);
+          overlayStore.getState().handleShowToast(payload.message, payload.kind ?? "ok");
+        });
+        await addTargeted<void>(EVENT_NAMES.SHOW_PET_MENU, () => {
+          void (async () => {
+            if (!useAppStore.getState().config) {
+              try {
+                const boot = await tauriIpc.appGetBootstrap();
+                useAppStore.getState().setBootstrap(boot);
+              } catch {
+                // Keep going if bootstrap fails transiently; pet menu stays safe.
+              }
+            }
+            overlayStore.getState().handleShowPetMenu();
+          })();
         });
         await addTargeted<RequestCloseEvent>(EVENT_NAMES.REQUEST_CLOSE, (payload) => {
           void overlayStore.getState().handleRequestClose(payload.reason);

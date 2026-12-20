@@ -39,6 +39,8 @@ pub const PORTABLE_DATA_DIR_NAME: &str = "data";
 pub const PETS_DIR_NAME: &str = "pets";
 /// @brief Subdirectory name inside `data_dir` storing WebView2 user data.
 pub const WEBVIEW2_DIR_NAME: &str = "webview2";
+/// @brief Pointer file under default roaming dir storing an overridden custom data directory path.
+pub const DATA_DIR_POINTER_FILE: &str = "data-dir.txt";
 /// @brief Primary configuration JSON filename.
 pub const CONFIG_FILE_NAME: &str = "config.json";
 /// @brief Temporary configuration JSON filename used before atomic rename.
@@ -50,6 +52,18 @@ pub const FILENAME_DATE_PLACEHOLDER: &str = "{{date}}";
 const SAMPLE_DATE_TOKEN: &str = "2000-01-01";
 const WRITE_PROBE_PREFIX: &str = ".selask-write-probe-";
 
+/// @brief Resolve the default roaming data directory for standard (non-portable) installations.
+pub fn default_roaming_data_dir(
+    exe_dir: &Path,
+    fallback_roaming_dir: Option<&Path>,
+) -> PathBuf {
+    let roaming_root = fallback_roaming_dir
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
+        .unwrap_or_else(|| exe_dir.to_path_buf());
+    roaming_root.join(APP_DIR_NAME)
+}
+
 /// @brief Resolve runtime directories using `exe_path`'s parent directory (never CWD).
 pub fn resolve_runtime_paths(
     exe_path: &Path,
@@ -60,11 +74,8 @@ pub fn resolve_runtime_paths(
     let data_dir = if is_portable {
         exe_dir.join(PORTABLE_DATA_DIR_NAME)
     } else {
-        let roaming_root = fallback_roaming_dir
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("APPDATA").map(PathBuf::from))
-            .unwrap_or_else(|| exe_dir.to_path_buf());
-        roaming_root.join(APP_DIR_NAME)
+        let default_dir = default_roaming_data_dir(exe_dir, fallback_roaming_dir);
+        read_custom_data_dir_pointer(&default_dir).unwrap_or(default_dir)
     };
     RuntimePaths {
         is_portable,
@@ -73,6 +84,170 @@ pub fn resolve_runtime_paths(
         webview2_data_dir: data_dir.join(WEBVIEW2_DIR_NAME),
         data_dir,
     }
+}
+
+fn read_custom_data_dir_pointer(default_roaming_dir: &Path) -> Option<PathBuf> {
+    let pointer = default_roaming_dir.join(DATA_DIR_POINTER_FILE);
+    let raw = fs::read_to_string(pointer).ok()?;
+    let trimmed = raw.trim_start_matches('\u{feff}').trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(trimmed);
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        None
+    }
+}
+
+/// @brief Migrate core user data into `target_dir` and update the standard-mode pointer file.
+pub fn migrate_and_set_data_dir(
+    current_data_dir: &Path,
+    default_roaming_dir: &Path,
+    target_dir: &Path,
+) -> Result<PathBuf, AppError> {
+    let raw = target_dir.to_string_lossy();
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::new(
+            ErrorCode::ConfigInvalid,
+            "配置与数据目录不能为空",
+        ));
+    }
+    let target = PathBuf::from(trimmed);
+    if !target.is_absolute() {
+        return Err(AppError::new(
+            ErrorCode::ConfigInvalid,
+            "配置与数据目录必须是绝对路径",
+        ));
+    }
+    if target.is_file() {
+        return Err(AppError::new(
+            ErrorCode::ConfigInvalid,
+            "目标路径不能指向已存在的普通文件",
+        ));
+    }
+    ensure_dir(&target)?;
+    verify_dir_writable(&target, "配置与数据目录不可写或无权限创建文件")?;
+
+    let is_same = same_path_loosely(current_data_dir, &target);
+    if !is_same {
+        if let (Ok(cur_canon), Ok(tgt_canon)) = (
+            current_data_dir.canonicalize(),
+            target.canonicalize(),
+        ) {
+            if tgt_canon.starts_with(&cur_canon) {
+                return Err(AppError::new(
+                    ErrorCode::ConfigInvalid,
+                    "新的数据目录不能位于当前数据目录内部",
+                ));
+            }
+        }
+        // Preserve existing config/history in target (e.g. pointing a fresh install at prior backup).
+        for file_name in [CONFIG_FILE_NAME, "history-index.json"] {
+            let src = current_data_dir.join(file_name);
+            let dst = target.join(file_name);
+            if src.is_file() && !dst.exists() {
+                fs::copy(&src, &dst).map_err(|err| {
+                    AppError::with_detail(
+                        ErrorCode::SystemError,
+                        "迁移配置数据到新目录失败",
+                        format!("copy {file_name} failed: {err}"),
+                    )
+                })?;
+            }
+        }
+        let src_pets = current_data_dir.join(PETS_DIR_NAME);
+        if src_pets.is_dir() {
+            copy_dir_recursive(&src_pets, &target.join(PETS_DIR_NAME))?;
+        }
+    }
+
+    ensure_dir(default_roaming_dir)?;
+    let pointer = default_roaming_dir.join(DATA_DIR_POINTER_FILE);
+    if same_path_loosely(&target, default_roaming_dir) {
+        if pointer.exists() {
+            fs::remove_file(&pointer).map_err(|err| {
+                AppError::with_detail(
+                    ErrorCode::SystemError,
+                    "清理自定义数据目录指针失败",
+                    format!("remove pointer failed: {err}"),
+                )
+            })?;
+        }
+    } else {
+        let tmp = default_roaming_dir.join("data-dir.txt.tmp");
+        fs::write(&tmp, target.to_string_lossy().as_bytes()).map_err(|err| {
+            AppError::with_detail(
+                ErrorCode::SystemError,
+                "写入数据目录配置失败",
+                format!("write pointer tmp failed: {err}"),
+            )
+        })?;
+        fs::rename(&tmp, &pointer).map_err(|err| {
+            let _ = fs::remove_file(&tmp);
+            AppError::with_detail(
+                ErrorCode::SystemError,
+                "保存数据目录配置失败",
+                format!("rename pointer failed: {err}"),
+            )
+        })?;
+    }
+
+    Ok(target)
+}
+
+fn same_path_loosely(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| {
+        p.canonicalize()
+            .unwrap_or_else(|_| p.to_path_buf())
+            .to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase()
+    };
+    norm(a) == norm(b)
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), AppError> {
+    ensure_dir(dst)?;
+    if let (Ok(src_canon), Ok(dst_canon)) = (src.canonicalize(), dst.canonicalize()) {
+        if dst_canon.starts_with(&src_canon) {
+            return Err(AppError::new(
+                ErrorCode::ConfigInvalid,
+                "目标目录不能嵌套在源目录内部",
+            ));
+        }
+    }
+    let entries = fs::read_dir(src).map_err(|err| {
+        AppError::with_detail(
+            ErrorCode::SystemError,
+            "读取自定义宠物目录失败",
+            format!("read_dir failed: {err}"),
+        )
+    })?;
+    for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_dir_recursive(&path, &target)?;
+        } else if file_type.is_file() && !target.exists() {
+            fs::copy(&path, &target).map_err(|err| {
+                AppError::with_detail(
+                    ErrorCode::SystemError,
+                    "迁移自定义宠物资源失败",
+                    format!("copy pet file failed: {err}"),
+                )
+            })?;
+        }
+    }
+    Ok(())
 }
 
 /// @brief Manages loading, validating, and atomically persisting `config.json`.
@@ -633,7 +808,7 @@ fn validate_archive_config(archive: &ArchiveConfig) -> Result<(), AppError> {
             "归档目录不能指向已存在的普通文件",
         ));
     }
-    verify_dir_writable(ancestor)?;
+    verify_dir_writable(ancestor, "归档目录不可写或无权限创建文件")?;
     validate_filename_template(&archive.filename_template)
 }
 
@@ -642,7 +817,7 @@ fn find_existing_ancestor(path: &Path) -> Option<&Path> {
         .find(|candidate| !candidate.as_os_str().is_empty() && candidate.exists())
 }
 
-fn verify_dir_writable(dir: &Path) -> Result<(), AppError> {
+fn verify_dir_writable(dir: &Path, err_message: &str) -> Result<(), AppError> {
     let probe_path = dir.join(format!("{WRITE_PROBE_PREFIX}{}.tmp", Uuid::new_v4()));
     let file = fs::OpenOptions::new()
         .write(true)
@@ -651,8 +826,8 @@ fn verify_dir_writable(dir: &Path) -> Result<(), AppError> {
         .map_err(|err| {
             AppError::with_detail(
                 ErrorCode::ConfigInvalid,
-                "归档目录不可写或无权限创建文件",
-                format!("archive write probe failed: {err}"),
+                err_message,
+                format!("write probe failed: {err}"),
             )
         })?;
     drop(file);
@@ -741,6 +916,50 @@ mod tests {
         assert_eq!(
             paths.webview2_data_dir,
             expected_data.join(WEBVIEW2_DIR_NAME)
+        );
+    }
+
+    #[test]
+    fn custom_data_dir_pointer_migrates_files_and_resolves_on_restart() {
+        let exe_dir = TempDir::new().expect("create exe_dir");
+        let roaming = TempDir::new().expect("create roaming");
+        let custom = TempDir::new().expect("create custom");
+        let exe_path = exe_dir.path().join("selask.exe");
+        let default_data = roaming.path().join(APP_DIR_NAME);
+        fs::create_dir_all(default_data.join(PETS_DIR_NAME).join("my-pet")).expect("mkdir pets");
+        fs::write(default_data.join(CONFIG_FILE_NAME), b"{\"version\":1}").expect("write cfg");
+        fs::write(default_data.join(PETS_DIR_NAME).join("my-pet").join("pet.json"), b"{}").expect("write pet");
+
+        let migrated = migrate_and_set_data_dir(&default_data, &default_data, custom.path())
+            .expect("migrate data dir");
+        assert_eq!(migrated, custom.path());
+        assert!(custom.path().join(CONFIG_FILE_NAME).is_file());
+        assert!(custom.path().join(PETS_DIR_NAME).join("my-pet").join("pet.json").is_file());
+
+        let resolved = resolve_runtime_paths(&exe_path, Some(roaming.path()));
+        assert_eq!(resolved.data_dir, custom.path());
+
+        // Switching back to default clears the pointer file.
+        migrate_and_set_data_dir(custom.path(), &default_data, &default_data)
+            .expect("restore default dir");
+        assert!(!default_data.join(DATA_DIR_POINTER_FILE).exists());
+        let restored = resolve_runtime_paths(&exe_path, Some(roaming.path()));
+        assert_eq!(restored.data_dir, default_data);
+
+        // Reject nested target inside current data dir.
+        let nested = default_data.join(PETS_DIR_NAME).join("nested");
+        let err = migrate_and_set_data_dir(&default_data, &default_data, &nested)
+            .expect_err("must reject nested subdirectory");
+        assert_eq!(err.code, ErrorCode::ConfigInvalid);
+
+        // Preserve existing config.json when pointing at a pre-populated backup folder.
+        let backup = TempDir::new().expect("create backup");
+        fs::write(backup.path().join(CONFIG_FILE_NAME), b"{\"existing\":true}").expect("write existing");
+        migrate_and_set_data_dir(&default_data, &default_data, backup.path())
+            .expect("preserve existing backup");
+        assert_eq!(
+            fs::read_to_string(backup.path().join(CONFIG_FILE_NAME)).expect("read preserved"),
+            "{\"existing\":true}"
         );
     }
 

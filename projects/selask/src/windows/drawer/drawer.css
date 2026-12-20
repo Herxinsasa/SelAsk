@@ -58,28 +58,54 @@
   transform: translateX(-50%);
   z-index: 90;
   max-width: calc(100% - 28px);
-  padding: 7px 13px;
+  padding: 6px 13px;
   border-radius: 999px;
   font-size: 12px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border-soft);
-  background: var(--toast-bg);
-  color: var(--toast-text);
-  box-shadow: var(--shadow);
-  pointer-events: auto;
+  gap: 6px;
+  border: 1px solid transparent;
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
   animation: saToastIn 0.15s ease-out;
 }
 
+.drawer-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.drawer-notice-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .drawer-notice-ok {
-  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
 }
 
 .drawer-notice-err {
+  background: var(--err-bg);
   border-color: var(--err-border);
-  background: var(--surface-solid);
   color: var(--err-text);
+}
+
+.drawer-notice-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+}
+
+.drawer-notice-info {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
 }
 
 @keyframes saToastIn {
@@ -468,4 +494,282 @@
 .full-btn {
   width: 100%;
   justify-content: center;
+}
+
+.wire-sep {
+  height: 1px;
+  background: var(--border);
+}
+
+.data-dir-path {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+  word-break: break-all;
+  line-height: 1.4;
+}
+
+.restart-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 11.5px;
+}
+
+/* Archive settings */
+.archive-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.archive-preview-row > span:first-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.archive-preview-name {
+  color: var(--accent);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.preset-seg .theme-seg-btn {
+  justify-content: center;
+  width: 100%;
+  padding: 5px 6px;
+}
+
+.adv-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adv-toggle-row .collapse-toggle {
+  flex: 1;
+}
+
+.help-tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.help-tip-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: help;
+  padding: 0;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+.help-tip-btn:hover,
+.help-tip-btn:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.help-tip-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  width: 230px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.5;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px);
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.help-tip-wrap:hover .help-tip-pop,
+.help-tip-wrap:focus-within .help-tip-pop {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+/* Dedicated Blacklist scrollable list with hover-reveal delete */
+.bl-scroll-box {
+  height: 210px;
+  overflow-y: auto;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bl-empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 18px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.bl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  transition: background 0.12s ease;
+}
+
+.bl-row:hover {
+  background: var(--surface-solid);
+}
+
+.bl-proc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bl-del-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.bl-row:hover .bl-del-btn,
+.bl-row:focus-within .bl-del-btn {
+  opacity: 1;
+}
+
+.bl-del-btn:hover {
+  background: var(--err-bg);
+  color: var(--err-text);
+}
+
+.running-app-panel {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--subtle);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.running-app-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0 2px;
+}
+
+.running-app-list {
+  max-height: 132px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.running-app-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  padding: 5px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.running-app-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.running-app-proc {
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.running-app-title {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.running-app-empty {
+  text-align: center;
+  padding: 12px 6px;
+  font-size: 11.5px;
+  color: var(--muted);
 }

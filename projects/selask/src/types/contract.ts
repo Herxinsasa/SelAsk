@@ -33,10 +33,27 @@ export type LlmProtocol = "openai_compat" | "anthropic";
 export type ActionKind = "ai" | "search" | "archive";
 export type BuiltinPetId = "octo" | "ghost" | "mug" | "tv" | "cloud" | "memo";
 export type ResetScope = "actions" | "archive_template";
-export type OverlayMode = "action_bar" | "bubble_passive" | "bubble_interactive" | "toast";
+export type OverlayMode =
+  | "action_bar"
+  | "bubble_passive"
+  | "bubble_interactive"
+  | "toast"
+  | "pet_menu";
+export type PetMenuActionId =
+  | "selask_toggle_pause"
+  | "selask_open_history"
+  | "selask_open_settings"
+  | "selask_hide_to_tray"
+  | "selask_quit";
 export type DrawerTab = "settings" | "history";
 export type SettingsSubTab = "pet" | "api" | "actions" | "archive" | "blacklist";
 export type CloseReason = "outside_click" | "escape";
+export type ToastKind = "ok" | "err" | "warn" | "info";
+
+export interface RunningAppItem {
+  processName: string;
+  windowTitle: string;
+}
 
 export interface PetPosition {
   x: number;
@@ -186,6 +203,7 @@ export interface ShowActionBarEvent {
 
 export interface ShowToastEvent {
   message: string;
+  kind?: ToastKind;
 }
 
 export interface RequestCloseEvent {
@@ -218,6 +236,7 @@ export const EVENT_NAMES = {
   HISTORY_UPDATED: "state:history-updated",
   SHOW_ACTION_BAR: "overlay:show-action-bar",
   SHOW_TOAST: "overlay:show-toast",
+  SHOW_PET_MENU: "overlay:show-pet-menu",
   REQUEST_CLOSE: "overlay:request-close",
   DRAWER_OPEN: "drawer:open",
   LLM_CHUNK: "llm:chunk",

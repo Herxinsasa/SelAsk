@@ -17,9 +17,10 @@ import {
   type LlmDoneEvent,
   type LlmErrorEvent,
   type SelectionContext,
+  type ToastKind,
 } from "@/types/contract";
 
-export type OverlayView = "hidden" | "action_bar" | "bubble" | "toast";
+export type OverlayView = "hidden" | "action_bar" | "bubble" | "toast" | "pet_menu";
 export type BubbleMode = "ai" | "archive";
 
 const TEXT_PLACEHOLDER = "{{text}}";
@@ -64,10 +65,13 @@ export interface OverlayState {
   unsavedGuardOpen: boolean;
   interactive: boolean;
   toastMessage: string;
+  toastKind: ToastKind;
   toastSeq: number;
+  petMenuSeq: number;
   moreMenuOpen: boolean;
   handleShowActionBar: (selection: SelectionContext) => Promise<void>;
-  handleShowToast: (message: string) => void;
+  handleShowToast: (message: string, kind?: ToastKind) => void;
+  handleShowPetMenu: () => void;
   handleRequestClose: (reason: CloseReason) => Promise<void>;
   forceClose: () => Promise<void>;
   discardAndContinue: () => Promise<void>;
@@ -108,6 +112,7 @@ const IDLE_DATA = {
   unsavedGuardOpen: false,
   interactive: false,
   toastMessage: "",
+  toastKind: "ok" as ToastKind,
   moreMenuOpen: false,
 };
 
@@ -237,6 +242,7 @@ export function createOverlayStore(
     return {
       ...IDLE_DATA,
       toastSeq: 0,
+      petMenuSeq: 0,
 
       handleShowActionBar: async (selection) => {
         if (hasUnsavedReflection(get())) {
@@ -250,12 +256,30 @@ export function createOverlayStore(
         await openActionBarFor(selection);
       },
 
-      handleShowToast: (message) => {
+      handleShowToast: (message, kind = "ok") => {
         set((state) => ({
           ...IDLE_DATA,
           view: "toast",
           toastMessage: message,
+          toastKind: kind,
           toastSeq: state.toastSeq + 1,
+          interactive: false,
+        }));
+      },
+
+      handleShowPetMenu: () => {
+        const prev = get();
+        if (hasUnsavedReflection(prev)) {
+          set({ unsavedGuardOpen: true, interactive: true });
+          return;
+        }
+        if (prev.activeRequestId && prev.isStreaming) {
+          void ipc.llmCancelStream(prev.activeRequestId);
+        }
+        set((state) => ({
+          ...IDLE_DATA,
+          view: "pet_menu",
+          petMenuSeq: state.petMenuSeq + 1,
           interactive: false,
         }));
       },

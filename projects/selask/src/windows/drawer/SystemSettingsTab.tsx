@@ -1,47 +1,60 @@
 /**
- * @brief Process blacklist, Windows autostart toggle, and install/config directory paths.
+ * @brief Dedicated process blacklist tab with running-app picker and fixed-height scrollable list.
  */
 
 import { useState, type KeyboardEvent } from "react";
-import { Plus, X } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronUp, Plus, RefreshCw, X } from "lucide-react";
 import { tauriIpc } from "@/services/ipc";
 import { useAppStore } from "@/stores/appStore";
-import { toAppError } from "@/types/contract";
+import { toAppError, type RunningAppItem, type ToastKind } from "@/types/contract";
 
 interface SystemSettingsTabProps {
-  notify: (kind: "ok" | "err", message: string) => void;
+  notify: (kind: ToastKind, message: string) => void;
 }
 
-/** @brief Settings sub-tab for process blacklist and system/autostart preferences. */
+/** @brief Pure blacklist sub-tab supporting manual input, running-app quick pick, and hover delete. */
 export function SystemSettingsTab({ notify }: SystemSettingsTabProps) {
   const config = useAppStore((s) => s.config);
   const [newProc, setNewProc] = useState("");
-  const [busyAutostart, setBusyAutostart] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [loadingApps, setLoadingApps] = useState(false);
+  const [runningApps, setRunningApps] = useState<RunningAppItem[]>([]);
 
   if (!config) {
     return null;
   }
 
-  const updateBlacklist = async (next: string[]): Promise<void> => {
+  const updateBlacklist = async (next: string[], feedback?: { kind: ToastKind; text: string }): Promise<void> => {
     try {
       await tauriIpc.configUpdateGeneral({ blacklist: next });
+      if (feedback) {
+        notify(feedback.kind, feedback.text);
+      }
     } catch (err) {
       notify("err", toAppError(err).message);
     }
   };
 
-  const handleAdd = (): void => {
-    const trimmed = newProc.trim().toLowerCase();
+  const addProcessName = (raw: string): void => {
+    const trimmed = raw.trim().toLowerCase();
     if (!trimmed) {
       return;
     }
     const normalized = trimmed.endsWith(".exe") ? trimmed : `${trimmed}.exe`;
-    if (config.blacklist.includes(normalized)) {
+    if (config.blacklist.some((item) => item.toLowerCase() === normalized)) {
+      notify("warn", `${normalized} 已在黑名单中`);
       setNewProc("");
       return;
     }
     setNewProc("");
-    void updateBlacklist([...config.blacklist, normalized]);
+    void updateBlacklist([...config.blacklist, normalized], {
+      kind: "ok",
+      text: `已屏蔽 ${normalized}`,
+    });
+  };
+
+  const handleAdd = (): void => {
+    addProcessName(newProc);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
@@ -52,36 +65,48 @@ export function SystemSettingsTab({ notify }: SystemSettingsTabProps) {
   };
 
   const handleRemove = (name: string): void => {
-    void updateBlacklist(config.blacklist.filter((item) => item !== name));
+    void updateBlacklist(
+      config.blacklist.filter((item) => item !== name),
+      { kind: "info", text: `已移除 ${name}` },
+    );
   };
 
-  const handleToggleAutostart = async (): Promise<void> => {
-    if (busyAutostart) {
-      return;
-    }
-    setBusyAutostart(true);
+  const loadRunningApps = async (): Promise<void> => {
+    setLoadingApps(true);
     try {
-      await tauriIpc.systemSetAutostart(!config.autostartEnabled);
-      notify("ok", !config.autostartEnabled ? "已开启开机自启" : "已关闭开机自启");
+      const items = await tauriIpc.systemListRunningApps();
+      setRunningApps(items);
     } catch (err) {
       notify("err", toAppError(err).message);
     } finally {
-      setBusyAutostart(false);
+      setLoadingApps(false);
     }
   };
 
-  const handleTogglePaused = async (): Promise<void> => {
-    try {
-      await tauriIpc.configUpdateGeneral({ selectionPaused: !config.selectionPaused });
-    } catch (err) {
-      notify("err", toAppError(err).message);
+  const togglePicker = (): void => {
+    const next = !pickerOpen;
+    setPickerOpen(next);
+    if (next) {
+      void loadRunningApps();
     }
   };
+
+  const availableApps = runningApps.filter(
+    (app) => !config.blacklist.some((item) => item.toLowerCase() === app.processName.toLowerCase()),
+  );
 
   return (
     <div className="field-stack" style={{ gap: 10 }}>
-      <div className="wire-box field-stack">
-        <div style={{ fontWeight: 600, fontSize: 12.5 }}>应用黑名单</div>
+      <div className="wire-box field-stack" style={{ gap: 8 }}>
+        <div className="wire-row">
+          <strong style={{ fontSize: 12.5 }}>添加屏蔽进程</strong>
+          <button type="button" className="icon-sm" onClick={togglePicker}>
+            <AppWindow size={12} />
+            <span>从运行中应用选择</span>
+            {pickerOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </button>
+        </div>
+
         <div className="inline-input-row">
           <input
             className="sa-input selectable mono-text"
@@ -96,76 +121,71 @@ export function SystemSettingsTab({ notify }: SystemSettingsTabProps) {
           </button>
         </div>
 
-        {config.blacklist.length === 0 ? (
-          <div className="wire-sub">当前黑名单为空。</div>
-        ) : (
-          <div className="field-stack" style={{ gap: 6, marginTop: 2 }}>
-            {config.blacklist.map((proc) => (
-              <div key={proc} className="wire-row">
-                <span className="mono-text">{proc}</span>
-                <button
-                  type="button"
-                  className="icon-sm"
-                  onClick={() => handleRemove(proc)}
-                >
-                  <X size={11.5} />
-                  <span>移除</span>
-                </button>
+        {pickerOpen && (
+          <div className="running-app-panel">
+            <div className="running-app-head">
+              <span>点击直接加入黑名单</span>
+              <button
+                type="button"
+                className="icon-sm"
+                disabled={loadingApps}
+                onClick={() => void loadRunningApps()}
+              >
+                <RefreshCw size={11} />
+                <span>{loadingApps ? "刷新中" : "刷新"}</span>
+              </button>
+            </div>
+
+            {loadingApps ? (
+              <div className="running-app-empty">正在读取运行中应用...</div>
+            ) : availableApps.length === 0 ? (
+              <div className="running-app-empty">暂无可添加的运行中桌面应用</div>
+            ) : (
+              <div className="running-app-list sa-scroll">
+                {availableApps.map((app) => (
+                  <button
+                    key={app.processName}
+                    type="button"
+                    className="running-app-item"
+                    onClick={() => addProcessName(app.processName)}
+                  >
+                    <span className="running-app-proc mono-text">{app.processName}</span>
+                    <span className="running-app-title">{app.windowTitle}</span>
+                  </button>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
       </div>
 
-      <div className="wire-box field-stack" style={{ gap: 10 }}>
+      <div className="wire-box field-stack" style={{ gap: 8 }}>
         <div className="wire-row">
-          <div>
-            <strong style={{ fontSize: 12.5 }}>暂停全局划词</strong>
-            <div className="wire-sub">开启后拖选文字不弹出动作条</div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={config.selectionPaused}
-            className={`toggle-switch ${config.selectionPaused ? "on" : ""}`.trim()}
-            onClick={() => void handleTogglePaused()}
-          >
-            <span className="toggle-knob" />
-          </button>
+          <strong style={{ fontSize: 12.5 }}>已屏蔽应用</strong>
+          <span className="sa-badge mono-text">{config.blacklist.length}</span>
         </div>
 
-        <div className="wire-row">
-          <div>
-            <strong style={{ fontSize: 12.5 }}>开机自启动</strong>
-            <div className="wire-sub">
-              {config.isPortable
-                ? "便携版换电脑后需手动重新开启"
-                : "跟随当前用户登录自动启动"}
+        <div className="bl-scroll-box sa-scroll">
+          {config.blacklist.length === 0 ? (
+            <div className="bl-empty">
+              暂无屏蔽应用；也可在划词工作条点击 × 一键禁用当前应用
             </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            disabled={busyAutostart}
-            aria-checked={config.autostartEnabled}
-            className={`toggle-switch ${config.autostartEnabled ? "on" : ""}`.trim()}
-            onClick={() => void handleToggleAutostart()}
-          >
-            <span className="toggle-knob" />
-          </button>
-        </div>
-      </div>
-
-      <div className="wire-box field-stack" style={{ gap: 6 }}>
-        <div className="wire-row">
-          <strong style={{ fontSize: 12.5 }}>运行信息</strong>
-          <span className="sa-badge">{config.isPortable ? "便携免安装版" : "标准安装版"}</span>
-        </div>
-        <div className="wire-sub">
-          程序安装目录：<span className="mono-text selectable">{config.appDir}</span>
-        </div>
-        <div className="wire-sub">
-          配置与数据目录：<span className="mono-text selectable">{config.dataDir}</span>
+          ) : (
+            config.blacklist.map((proc) => (
+              <div key={proc} className="bl-row">
+                <span className="mono-text bl-proc-name">{proc}</span>
+                <button
+                  type="button"
+                  className="bl-del-btn"
+                  title={`移除 ${proc}`}
+                  aria-label={`移除 ${proc}`}
+                  onClick={() => handleRemove(proc)}
+                >
+                  <X size={13} strokeWidth={2} />
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

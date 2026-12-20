@@ -113,6 +113,10 @@ function makeMockIpc() {
     systemOpenSearch: vi.fn().mockResolvedValue(undefined),
     systemCopyText: vi.fn().mockResolvedValue(undefined),
     systemQuit: vi.fn().mockResolvedValue(undefined),
+    systemListRunningApps: vi.fn().mockResolvedValue([]),
+    systemOpenPath: vi.fn().mockResolvedValue(undefined),
+    systemChangeDataDir: vi.fn().mockResolvedValue("E:\\SelAskData"),
+    systemRestart: vi.fn().mockResolvedValue(undefined),
     llmStartStream: vi.fn().mockResolvedValue(undefined),
     llmCancelStream: vi.fn().mockResolvedValue(undefined),
     llmTestConnection: vi.fn(),
@@ -136,6 +140,7 @@ function makeMockIpc() {
     petSavePosition: vi.fn(),
     petClearError: vi.fn(),
     petShowContextMenu: vi.fn(),
+    petExecMenuAction: vi.fn().mockResolvedValue(undefined),
     overlaySetMode: vi.fn().mockResolvedValue(undefined),
     overlayUpdateAnchor: vi.fn().mockImplementation(async () => {
       callOrder.push("overlayUpdateAnchor");
@@ -385,5 +390,36 @@ describe("overlayStore TDD suite (TC-043 ~ TC-048)", () => {
     expect(store.getState().view).toBe("toast");
     expect(store.getState().toastMessage).toBe("已归档到今日笔记");
     expect(store.getState().toastSeq).toBe(firstSeq + 1);
+  });
+
+  it("opens pet_menu, increments petMenuSeq, cancels active stream, respects unsaved guard, and closes cleanly", async () => {
+    const { ipc } = makeMockIpc();
+    const store = createOverlayStore(ipc, makeSeqId());
+
+    store.getState().handleShowPetMenu();
+    expect(store.getState().view).toBe("pet_menu");
+    expect(store.getState().petMenuSeq).toBe(1);
+
+    store.getState().handleShowPetMenu();
+    expect(store.getState().petMenuSeq).toBe(2);
+
+    await store.getState().handleRequestClose("outside_click");
+    expect(store.getState().view).toBe("hidden");
+    expect(ipc.overlayHide).toHaveBeenCalledTimes(1);
+
+    await store.getState().handleShowActionBar(makeSelection());
+    await store.getState().runAction(makeAction(), makeConfig());
+    expect(store.getState().isStreaming).toBe(true);
+    store.getState().handleShowPetMenu();
+    expect(ipc.llmCancelStream).toHaveBeenCalledWith("req-1");
+    expect(store.getState().view).toBe("pet_menu");
+    expect(store.getState().isStreaming).toBe(false);
+
+    await store.getState().handleShowActionBar(makeSelection());
+    await store.getState().runAction(makeAction({ id: "archive", kind: "archive" }), makeConfig());
+    store.getState().setReflection("未保存感悟");
+    store.getState().handleShowPetMenu();
+    expect(store.getState().view).toBe("bubble");
+    expect(store.getState().unsavedGuardOpen).toBe(true);
   });
 });

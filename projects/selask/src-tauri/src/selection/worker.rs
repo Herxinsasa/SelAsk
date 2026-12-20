@@ -11,9 +11,11 @@ use uuid::Uuid;
 
 use crate::archive::SelectionContext;
 use crate::selection::clipboard::capture_via_clipboard;
-use crate::selection::filter::{should_trigger_selection, DragCandidate, HitTestKind};
+use crate::selection::filter::{
+    is_blacklisted, is_ignored_window_context, should_trigger_selection, DragCandidate, HitTestKind,
+};
 use crate::selection::hook::RawInputEvent;
-use crate::selection::uia::{inspect_point, UiaOutcome, UiaReader};
+use crate::selection::uia::{inspect_point, DragHitCheck, UiaOutcome, UiaReader};
 
 /// @brief Reason emitted when the user attempts to dismiss a visible overlay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -62,16 +64,20 @@ const TYPING_COOLDOWN: Duration = Duration::from_millis(700);
 const MAX_DRAG_DURATION: Duration = Duration::from_secs(8);
 const EMPTY_LINE_COPY_MAX_DY_LOGICAL_PX: f64 = 10.0;
 const EMPTY_LINE_COPY_MAX_DX_LOGICAL_PX: f64 = 18.0;
+const AUTO_SELECT_PATH_MAX_DX_LOGICAL_PX: f64 = 14.0;
+const AUTO_SELECT_PATH_MAX_DY_LOGICAL_PX: f64 = 10.0;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct PendingDown {
     x: i32,
     y: i32,
     top_hwnd: isize,
+    window_class: String,
     hit_test: HitTestKind,
     down_at: Instant,
     started_in_typing_cooldown: bool,
     saw_key_during_drag: bool,
+    pre_down_selection: Option<String>,
 }
 
 /// @brief Spawn the dedicated `selection_worker` thread consuming raw hook events.
@@ -115,15 +121,38 @@ fn run_worker_loop(rx: Receiver<RawInputEvent>, host: Arc<dyn SelectionHost>) {
             }
             RawInputEvent::LeftDown { x, y } => {
                 let meta = inspect_point(x, y);
+                let in_cooldown = last_key_at.is_some_and(|t| t.elapsed() < TYPING_COOLDOWN);
+                let snap = host.snapshot();
+                let should_probe_pre_selection = !in_cooldown
+                    && !snap.is_paused
+                    && meta.hit_test == HitTestKind::Client
+                    && !(snap.self_pid != 0 && meta.pid == snap.self_pid)
+                    && !snap.self_hwnds.contains(&meta.top_hwnd)
+                    && !is_ignored_window_context(
+                        &meta.top_window_class,
+                        &meta.window_class,
+                        &meta.window_class,
+                        &meta.focused_class,
+                    )
+                    && !is_blacklisted(&meta.process_name, &snap.blacklist);
+                let pre_down_selection = if should_probe_pre_selection {
+                    match uia.capture_focused_selection(None) {
+                        UiaOutcome::Text(found) => Some(found),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
                 pending_down = Some(PendingDown {
                     x,
                     y,
                     top_hwnd: meta.top_hwnd,
+                    window_class: meta.window_class,
                     hit_test: meta.hit_test,
                     down_at: Instant::now(),
-                    started_in_typing_cooldown: last_key_at
-                        .is_some_and(|t| t.elapsed() < TYPING_COOLDOWN),
+                    started_in_typing_cooldown: in_cooldown,
                     saw_key_during_drag: false,
+                    pre_down_selection,
                 });
             }
             RawInputEvent::LeftUp {
@@ -178,15 +207,21 @@ fn handle_left_up(
         foreground_pid: meta.pid,
         self_pid: snap.self_pid,
         self_hwnds: snap.self_hwnds,
-        window_class: meta.window_class,
-        focused_class: meta.focused_class,
+        top_window_class: meta.top_window_class,
+        down_window_class: down.window_class,
+        window_class: meta.window_class.clone(),
+        focused_class: meta.focused_class.clone(),
         process_name: meta.process_name.clone(),
         blacklist: snap.blacklist,
     };
     if should_trigger_selection(&candidate).is_err() {
         return;
     }
-    let text = match uia.capture_focused_selection() {
+    let text = match uia.capture_focused_selection(Some(DragHitCheck {
+        down: (down.x, down.y),
+        up,
+        scale_factor: meta.scale_factor,
+    })) {
         UiaOutcome::Password | UiaOutcome::Empty => return,
         UiaOutcome::Text(found) => found,
         UiaOutcome::Unavailable => match capture_via_clipboard() {
@@ -201,6 +236,19 @@ fn handle_left_up(
     if text.trim().is_empty() {
         return;
     }
+    if is_unchanged_pre_selection(down.pre_down_selection.as_deref(), &text) {
+        return;
+    }
+    if is_likely_auto_selected_path(
+        &text,
+        (down.x, down.y),
+        up,
+        meta.scale_factor,
+        &meta.window_class,
+        &meta.focused_class,
+    ) {
+        return;
+    }
     host.on_selection(SelectionContext {
         selection_id: Uuid::new_v4().to_string(),
         text,
@@ -211,6 +259,56 @@ fn handle_left_up(
         anchor_y: up.1,
         captured_at: Local::now().to_rfc3339_opts(SecondsFormat::Secs, false),
     });
+}
+
+fn is_unchanged_pre_selection(pre_down: Option<&str>, captured: &str) -> bool {
+    match pre_down {
+        Some(prev) => prev.trim() == captured.trim(),
+        None => false,
+    }
+}
+
+fn is_likely_auto_selected_path(
+    text: &str,
+    down: (i32, i32),
+    up: (i32, i32),
+    scale_factor: f64,
+    window_class: &str,
+    focused_class: &str,
+) -> bool {
+    let in_edit = window_class.eq_ignore_ascii_case("Edit")
+        || focused_class.eq_ignore_ascii_case("Edit");
+    if !in_edit {
+        return false;
+    }
+    let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let dx = f64::from((up.0 - down.0).abs());
+    let dy = f64::from((up.1 - down.1).abs());
+    if dx >= AUTO_SELECT_PATH_MAX_DX_LOGICAL_PX * scale
+        || dy >= AUTO_SELECT_PATH_MAX_DY_LOGICAL_PX * scale
+    {
+        return false;
+    }
+    looks_like_file_path(text)
+}
+
+fn looks_like_file_path(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.contains('\n') || trimmed.contains('\r') {
+        return false;
+    }
+    let bytes = trimmed.as_bytes();
+    let is_windows_drive = bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/');
+    let is_unc = trimmed.starts_with(r"\\") && trimmed.len() >= 4;
+    let is_unix_abs = trimmed.starts_with('/') && trimmed.len() >= 4 && !trimmed.starts_with("//");
+    is_windows_drive || is_unc || is_unix_abs
 }
 
 fn is_likely_empty_line_copy(
@@ -234,7 +332,9 @@ fn is_likely_empty_line_copy(
 
 #[cfg(test)]
 mod tests {
-    use super::is_likely_empty_line_copy;
+    use super::{
+        is_likely_auto_selected_path, is_likely_empty_line_copy, is_unchanged_pre_selection,
+    };
 
     #[test]
     fn suppresses_short_jitter_whole_line_copy_while_allowing_real_selections() {
@@ -268,5 +368,65 @@ mod tests {
             (105, 240),
             1.0
         ));
+    }
+
+    #[test]
+    fn suppresses_address_bar_click_jitter_auto_selected_paths_and_stale_selections() {
+        // Tiny click-jitter in an Edit address bar that auto-selected a Windows/UNC path.
+        assert!(is_likely_auto_selected_path(
+            r"F:\Dev\Vibe Coding\SelAsk",
+            (200, 50),
+            (208, 52),
+            1.0,
+            "Edit",
+            "Edit"
+        ));
+        assert!(is_likely_auto_selected_path(
+            r"\\fileserver\docs\notes",
+            (200, 50),
+            (214, 52),
+            1.5,
+            "Edit",
+            "Edit"
+        ));
+
+        // Wide intentional drag in Edit (>= 14 logical px) is still allowed.
+        assert!(!is_likely_auto_selected_path(
+            r"F:\Dev\Vibe Coding\SelAsk",
+            (200, 50),
+            (320, 50),
+            1.0,
+            "Edit",
+            "Edit"
+        ));
+
+        // Normal prose in Edit or a path rendered inside a browser article is allowed.
+        assert!(!is_likely_auto_selected_path(
+            "hello world",
+            (200, 50),
+            (208, 52),
+            1.0,
+            "Edit",
+            "Edit"
+        ));
+        assert!(!is_likely_auto_selected_path(
+            r"C:\Windows\System32",
+            (200, 50),
+            (208, 52),
+            1.0,
+            "Chrome_RenderWidgetHostHWND",
+            "Chrome_RenderWidgetHostHWND"
+        ));
+
+        // Pre-existing unchanged selection is suppressed; changed or fresh selection is allowed.
+        assert!(is_unchanged_pre_selection(
+            Some(r"F:\Dev\SelAsk"),
+            r"F:\Dev\SelAsk"
+        ));
+        assert!(!is_unchanged_pre_selection(
+            Some(r"F:\Dev\SelAsk"),
+            "different text"
+        ));
+        assert!(!is_unchanged_pre_selection(None, "fresh text"));
     }
 }

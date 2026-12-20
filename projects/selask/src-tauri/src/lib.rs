@@ -30,7 +30,8 @@ use crate::state::{
     show_pet_window, AppState, TauriSelectionHost, TRAY_ID,
 };
 use crate::window_mgr::{
-    resolve_pet_position, PET_EDGE_MARGIN_LOGICAL, WIN_DRAWER, WIN_OVERLAY, WIN_PET,
+    install_pet_work_area_clamp, resolve_pet_position, window_raw_hwnd, PET_EDGE_MARGIN_LOGICAL,
+    WIN_DRAWER, WIN_OVERLAY, WIN_PET,
 };
 
 const DRAWER_BLUR_HIDE_DELAY_MS: u64 = 140;
@@ -105,6 +106,10 @@ pub fn run() {
             commands::system_open_search,
             commands::system_copy_text,
             commands::system_quit,
+            commands::system_list_running_apps,
+            commands::system_open_path,
+            commands::system_change_data_dir,
+            commands::system_restart,
             commands::llm_start_stream,
             commands::llm_cancel_stream,
             commands::llm_test_connection,
@@ -120,6 +125,7 @@ pub fn run() {
             commands::pet_save_position,
             commands::pet_clear_error,
             commands::pet_show_context_menu,
+            commands::pet_exec_menu_action,
             commands::overlay_set_mode,
             commands::overlay_update_anchor,
             commands::overlay_hide,
@@ -208,6 +214,9 @@ fn position_and_show_pet(app: &AppHandle, saved_pos: Option<crate::config::PetPo
         margin,
     );
     let _ = pet.set_position(PhysicalPosition::new(resolved.x, resolved.y));
+    if let Some(hwnd) = window_raw_hwnd(&pet) {
+        install_pet_work_area_clamp(hwnd);
+    }
     let _ = pet.show();
 }
 

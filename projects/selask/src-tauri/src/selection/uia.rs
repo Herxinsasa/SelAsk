@@ -19,9 +19,18 @@ pub struct WindowMeta {
     pub pid: u32,
     pub process_name: String,
     pub window_title: String,
+    pub top_window_class: String,
     pub window_class: String,
     pub focused_class: String,
     pub hit_test: HitTestKind,
+    pub scale_factor: f64,
+}
+
+/// @brief Drag endpoints and DPI scale used to verify the drag occurred within the focused UIA element.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DragHitCheck {
+    pub down: (i32, i32),
+    pub up: (i32, i32),
     pub scale_factor: f64,
 }
 
@@ -48,6 +57,7 @@ pub fn inspect_point(x: i32, y: i32) -> WindowMeta {
             pid: 0,
             process_name: String::new(),
             window_title: String::new(),
+            top_window_class: String::new(),
             window_class: String::new(),
             focused_class: String::new(),
             hit_test: HitTestKind::Other,
@@ -77,20 +87,42 @@ impl UiaReader {
         }
     }
 
-    /// @brief Read selected text from the focused UIA element, rejecting password fields.
-    pub fn capture_focused_selection(&self) -> UiaOutcome {
+    /// @brief Read selected text from the focused UIA element, rejecting password fields and off-element drags.
+    pub fn capture_focused_selection(&self, drag_check: Option<DragHitCheck>) -> UiaOutcome {
         #[cfg(windows)]
         {
             match &self.inner {
-                Some(state) => state.capture(),
+                Some(state) => state.capture(drag_check),
                 None => UiaOutcome::Unavailable,
             }
         }
         #[cfg(not(windows))]
         {
+            let _ = drag_check;
             UiaOutcome::Unavailable
         }
     }
+}
+
+/// @brief Check whether either drag endpoint falls within `bounds` expanded by `margin_px`.
+/// Returns `true` when `bounds` is empty/degenerate (some custom providers report zero rects).
+pub fn drag_hits_bounds(
+    down: (i32, i32),
+    up: (i32, i32),
+    bounds: (i32, i32, i32, i32),
+    margin_px: i32,
+) -> bool {
+    let (left, top, right, bottom) = bounds;
+    if right <= left || bottom <= top {
+        return true;
+    }
+    let m = margin_px.max(0);
+    let min_x = left.saturating_sub(m);
+    let max_x = right.saturating_add(m);
+    let min_y = top.saturating_sub(m);
+    let max_y = bottom.saturating_add(m);
+    let hit = |pt: (i32, i32)| pt.0 >= min_x && pt.0 <= max_x && pt.1 >= min_y && pt.1 <= max_y;
+    hit(down) || hit(up)
 }
 
 impl Default for UiaReader {
@@ -125,7 +157,12 @@ mod win_impl {
         HTTRANSPARENT, SMTO_ABORTIFHUNG, WM_NCHITTEST,
     };
 
-    use super::{HitTestKind, UiaOutcome, WindowMeta, BASE_DPI, HIT_TEST_TIMEOUT_MS, MAX_WIN_TEXT_LEN};
+    use super::{
+        drag_hits_bounds, DragHitCheck, HitTestKind, UiaOutcome, WindowMeta, BASE_DPI,
+        HIT_TEST_TIMEOUT_MS, MAX_WIN_TEXT_LEN,
+    };
+
+    const FOCUSED_BOUNDS_MARGIN_LOGICAL_PX: f64 = 16.0;
 
     pub struct UiaState {
         automation: Option<IUIAutomation>,
@@ -157,7 +194,7 @@ mod win_impl {
             }
         }
 
-        pub fn capture(&self) -> UiaOutcome {
+        pub fn capture(&self, drag_check: Option<DragHitCheck>) -> UiaOutcome {
             let Some(automation) = &self.automation else {
                 return UiaOutcome::Unavailable;
             };
@@ -165,7 +202,7 @@ mod win_impl {
             let Ok(element) = (unsafe { automation.GetFocusedElement() }) else {
                 return UiaOutcome::Unavailable;
             };
-            if unsafe { element.CurrentIsPassword() }.is_ok_and(|flag| flag.as_bool()) {
+            if matches!(unsafe { element.CurrentIsPassword() }, Ok(flag) if flag.as_bool()) {
                 return UiaOutcome::Password;
             }
             let Ok(pattern) =
@@ -173,6 +210,24 @@ mod win_impl {
             else {
                 return UiaOutcome::Unavailable;
             };
+            if let Some(check) = drag_check {
+                if let Ok(rect) = unsafe { element.CurrentBoundingRectangle() } {
+                    let scale = if check.scale_factor.is_finite() && check.scale_factor > 0.0 {
+                        check.scale_factor
+                    } else {
+                        1.0
+                    };
+                    let margin = (FOCUSED_BOUNDS_MARGIN_LOGICAL_PX * scale).round() as i32;
+                    if !drag_hits_bounds(
+                        check.down,
+                        check.up,
+                        (rect.left, rect.top, rect.right, rect.bottom),
+                        margin,
+                    ) {
+                        return UiaOutcome::Empty;
+                    }
+                }
+            }
             let Ok(ranges) = (unsafe { pattern.GetSelection() }) else {
                 return UiaOutcome::Unavailable;
             };
@@ -182,10 +237,11 @@ mod win_impl {
             if count <= 0 {
                 return UiaOutcome::Empty;
             }
+            const MAX_UIA_SELECTION_CHARS: i32 = 4096;
             let mut combined = String::new();
             for idx in 0..count {
                 if let Ok(range) = unsafe { ranges.GetElement(idx) } {
-                    if let Ok(bstr) = unsafe { range.GetText(-1) } {
+                    if let Ok(bstr) = unsafe { range.GetText(MAX_UIA_SELECTION_CHARS) } {
                         combined.push_str(&bstr.to_string());
                     }
                 }
@@ -232,6 +288,7 @@ mod win_impl {
             pid,
             process_name: read_process_name(pid),
             window_title: read_window_title(top),
+            top_window_class: read_class_name(top),
             window_class: read_class_name(hwnd),
             focused_class,
             hit_test,
@@ -361,5 +418,25 @@ mod win_impl {
             .and_then(|name| name.to_str())
             .unwrap_or("")
             .to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::drag_hits_bounds;
+
+    #[test]
+    fn checks_drag_endpoints_against_focused_element_bounds() {
+        let edit_bounds = (100, 40, 500, 70);
+        // Drag inside focused Edit box hits.
+        assert!(drag_hits_bounds((120, 55), (260, 55), edit_bounds, 16));
+        // Drag starts inside Edit box and releases past right edge still hits.
+        assert!(drag_hits_bounds((480, 55), (560, 55), edit_bounds, 16));
+        // Drag inside margin tolerance hits.
+        assert!(drag_hits_bounds((120, 82), (200, 82), edit_bounds, 16));
+        // Drag in file list far below address bar misses (prevents phantom capture).
+        assert!(!drag_hits_bounds((180, 220), (240, 225), edit_bounds, 16));
+        // Degenerate zero bounds fail-open so custom WebViews without rects keep working.
+        assert!(drag_hits_bounds((180, 220), (240, 225), (0, 0, 0, 0), 16));
     }
 }

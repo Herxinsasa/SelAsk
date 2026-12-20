@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::image::Image;
@@ -19,9 +19,9 @@ use crate::pets::{list_all_pets, PetSummary};
 use crate::selection::hook::HookHandle;
 use crate::selection::worker::{CloseReason, PhysicalRect, SelectionHost, WorkerSnapshot};
 use crate::window_mgr::{
-    apply_overlay_win32_styles, compute_drawer_pos, style_flags_for_state, window_raw_hwnd,
-    OverlayMode, OverlayRuntimeState, PetStatusTracker, ToastTracker, DRAWER_LOGICAL_WIDTH,
-    DRAWER_MAX_LOGICAL_HEIGHT, DRAWER_VERTICAL_MARGIN_LOGICAL, POPUP_GAP_LOGICAL, WIN_DRAWER,
+    apply_overlay_win32_styles, compute_drawer_beside_pet_pos, style_flags_for_state,
+    window_raw_hwnd, OverlayMode, OverlayRuntimeState, PetStatusTracker, ToastTracker,
+    DRAWER_LOGICAL_WIDTH, DRAWER_MAX_LOGICAL_HEIGHT, DRAWER_VERTICAL_MARGIN_LOGICAL, WIN_DRAWER,
     WIN_OVERLAY, WIN_PET,
 };
 
@@ -33,6 +33,7 @@ pub const EVT_PET_STATUS: &str = "state:pet-status";
 pub const EVT_HISTORY_UPDATED: &str = "state:history-updated";
 pub const EVT_SHOW_ACTION_BAR: &str = "overlay:show-action-bar";
 pub const EVT_SHOW_TOAST: &str = "overlay:show-toast";
+pub const EVT_SHOW_PET_MENU: &str = "overlay:show-pet-menu";
 pub const EVT_REQUEST_CLOSE: &str = "overlay:request-close";
 pub const EVT_DRAWER_OPEN: &str = "drawer:open";
 pub const EVT_LLM_CHUNK: &str = "llm:chunk";
@@ -103,10 +104,30 @@ pub struct ShowActionBarPayload {
     pub selection: SelectionContext,
 }
 
+/// @brief Semantic visual tone for floating toast notifications.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToastKind {
+    #[default]
+    Ok,
+    Err,
+    Warn,
+    Info,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShowToastPayload {
     pub message: String,
+    pub kind: ToastKind,
+}
+
+/// @brief Visible desktop application candidate for quick blacklist addition.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunningAppItem {
+    pub process_name: String,
+    pub window_title: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -151,6 +172,7 @@ pub struct AppState {
     toast: Mutex<ToastTracker>,
     overlay_state: Mutex<OverlayRuntimeState>,
     overlay_rect: Mutex<Option<PhysicalRect>>,
+    pet_menu_closed_at: Mutex<Option<Instant>>,
     active_anchor: Mutex<(i32, i32)>,
     pub llm: LlmManager,
     pub http: reqwest::Client,
@@ -171,6 +193,7 @@ impl AppState {
             toast: Mutex::new(ToastTracker::default()),
             overlay_state: Mutex::new(OverlayRuntimeState::Hidden),
             overlay_rect: Mutex::new(None),
+            pet_menu_closed_at: Mutex::new(None),
             active_anchor: Mutex::new((240, 240)),
             llm: LlmManager::new(),
             http,
@@ -209,6 +232,16 @@ impl AppState {
     /// @brief Acquire the overlay dismiss-rect mutex (`None` when hidden or in `Toast` mode).
     pub fn overlay_rect(&self) -> MutexGuard<'_, Option<PhysicalRect>> {
         lock_unpoisoned(&self.overlay_rect)
+    }
+
+    /// @brief Check and consume whether the pet context menu was closed within `window`.
+    pub fn was_pet_menu_closed_within(&self, window: Duration) -> bool {
+        let mut guard = lock_unpoisoned(&self.pet_menu_closed_at);
+        let recent = guard.is_some_and(|at| at.elapsed() < window);
+        if recent {
+            *guard = None;
+        }
+        recent
     }
 
     /// @brief Acquire the cached active anchor coordinate (physical pixels).
@@ -402,7 +435,15 @@ pub fn hide_overlay_internal(app: &AppHandle, state: &AppState) {
 
 /// @brief Hide `overlay` and reset its state/Win32 bits without canceling an unrelated LLM stream.
 pub fn hide_overlay_window_only(app: &AppHandle, state: &AppState) {
-    *state.overlay_state() = OverlayRuntimeState::Hidden;
+    let was_pet_menu = {
+        let mut guard = state.overlay_state();
+        let prev = *guard;
+        *guard = OverlayRuntimeState::Hidden;
+        prev == OverlayRuntimeState::Visible(OverlayMode::PetMenu)
+    };
+    if was_pet_menu {
+        *lock_unpoisoned(&state.pet_menu_closed_at) = Some(Instant::now());
+    }
     *state.overlay_rect() = None;
     if let Some(win) = app.get_webview_window(WIN_OVERLAY) {
         let flags = style_flags_for_state(OverlayRuntimeState::Hidden);
@@ -415,7 +456,7 @@ pub fn hide_overlay_window_only(app: &AppHandle, state: &AppState) {
     }
 }
 
-/// @brief Display the `drawer` window, placing it beside the pet on first open without following later pet drags.
+/// @brief Display the `drawer` window, anchoring `6px` beside the pet on open while still allowing manual drags.
 pub fn open_drawer_internal(
     app: &AppHandle,
     tab: DrawerTab,
@@ -425,9 +466,10 @@ pub fn open_drawer_internal(
         .get_webview_window(WIN_DRAWER)
         .ok_or_else(|| AppError::new(ErrorCode::SystemError, "设置抽屉窗口不存在"))?;
     let state = app.state::<AppState>();
-    let needs_initial_layout =
-        !state.is_drawer_positioned() || !is_drawer_on_any_monitor(app, &drawer);
-    if needs_initial_layout {
+    let is_visible = drawer.is_visible().unwrap_or(false);
+    let needs_layout =
+        !is_visible || !state.is_drawer_positioned() || !is_drawer_on_any_monitor(app, &drawer);
+    if needs_layout {
         let (x, y, phys_w, phys_h) = compute_drawer_initial_layout(app);
         let _ = drawer.set_size(PhysicalSize::new(phys_w.max(1) as u32, phys_h.max(1) as u32));
         let _ = drawer.set_position(PhysicalPosition::new(x, y));
@@ -471,8 +513,7 @@ fn compute_drawer_initial_layout(app: &AppHandle) -> (i32, i32, i32, i32) {
         .clamp(DRAWER_MIN_LOGICAL_HEIGHT, DRAWER_MAX_LOGICAL_HEIGHT);
     let phys_w = (DRAWER_LOGICAL_WIDTH * scale).round() as i32;
     let phys_h = (logical_h * scale).round() as i32;
-    let gap = (POPUP_GAP_LOGICAL * scale).round() as i32;
-    let (x, y) = compute_drawer_pos(pet_rect, (phys_w, phys_h), work_area, gap);
+    let (x, y) = compute_drawer_beside_pet_pos(pet_rect, (phys_w, phys_h), work_area, scale);
     (x, y, phys_w, phys_h)
 }
 
@@ -730,7 +771,8 @@ impl SelectionHost for TauriSelectionHost {
             }
         }
         let overlay_dismiss_rect = *state.overlay_rect();
-        let drawer_dismiss_rect = if state.is_drawer_dialog_open() {
+        let drawer_dialog_open = state.is_drawer_dialog_open();
+        let drawer_dismiss_rect = if drawer_dialog_open {
             None
         } else {
             self.app.get_webview_window(WIN_DRAWER).and_then(|drawer| {
@@ -751,7 +793,7 @@ impl SelectionHost for TauriSelectionHost {
             })
         };
         WorkerSnapshot {
-            is_paused,
+            is_paused: is_paused || drawer_dialog_open,
             blacklist,
             self_pid: std::process::id(),
             self_hwnds,
@@ -778,6 +820,123 @@ impl SelectionHost for TauriSelectionHost {
     fn on_drawer_outside_click(&self) {
         hide_drawer_internal(&self.app);
     }
+}
+
+/// @brief Enumerate visible desktop windows so users can pick running apps for the blacklist.
+#[cfg(windows)]
+pub fn list_running_desktop_apps(self_pid: u32) -> Vec<RunningAppItem> {
+    use std::collections::BTreeMap;
+    use std::path::Path;
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+        IsWindowVisible, GW_OWNER,
+    };
+
+    const SYSTEM_HOSTS: &[&str] = &[
+        "applicationframehost.exe",
+        "textinputhost.exe",
+        "systemsettings.exe",
+        "shellexperiencehost.exe",
+        "searchhost.exe",
+        "startmenuexperiencehost.exe",
+        "lockapp.exe",
+        "explorer.exe",
+    ];
+
+    struct Collector {
+        self_pid: u32,
+        seen: BTreeMap<String, RunningAppItem>,
+    }
+
+    unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
+        if lparam.0 == 0 {
+            return false.into();
+        }
+        let state = &mut *(lparam.0 as *mut Collector);
+        if !IsWindowVisible(hwnd).as_bool() {
+            return true.into();
+        }
+        if matches!(GetWindow(hwnd, GW_OWNER), Ok(owner) if !owner.0.is_null()) {
+            return true.into();
+        }
+        let title_len = GetWindowTextLengthW(hwnd);
+        if title_len <= 0 {
+            return true.into();
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == 0 || pid == state.self_pid {
+            return true.into();
+        }
+        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return true.into();
+        };
+        let mut path_buf = vec![0u16; 512];
+        let mut path_len = path_buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(path_buf.as_mut_ptr()),
+            &mut path_len,
+        )
+        .is_ok();
+        let _ = CloseHandle(handle);
+        if !ok || path_len == 0 {
+            return true.into();
+        }
+        let safe_len = (path_len as usize).min(path_buf.len());
+        let full_path = String::from_utf16_lossy(&path_buf[..safe_len]);
+        let Some(base) = Path::new(&full_path).file_name().and_then(|n| n.to_str()) else {
+            return true.into();
+        };
+        let lower = base.to_ascii_lowercase();
+        if !lower.ends_with(".exe") || SYSTEM_HOSTS.contains(&lower.as_str()) {
+            return true.into();
+        }
+        if state.seen.contains_key(&lower) {
+            return true.into();
+        }
+        let mut title_buf = vec![0u16; (title_len as usize).min(128) + 1];
+        let copied = GetWindowTextW(hwnd, &mut title_buf);
+        let title = if copied > 0 {
+            String::from_utf16_lossy(&title_buf[..copied as usize])
+                .trim()
+                .to_string()
+        } else {
+            String::new()
+        };
+        if title.is_empty() {
+            return true.into();
+        }
+        state.seen.insert(
+            lower.clone(),
+            RunningAppItem {
+                process_name: lower,
+                window_title: title,
+            },
+        );
+        true.into()
+    }
+
+    let mut collector = Collector {
+        self_pid,
+        seen: BTreeMap::new(),
+    };
+    let ptr = (&mut collector as *mut Collector) as isize;
+    // SAFETY: `collector` outlives the synchronous `EnumWindows` invocation.
+    let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(ptr)) };
+    collector.seen.into_values().collect()
+}
+
+#[cfg(not(windows))]
+pub fn list_running_desktop_apps(_self_pid: u32) -> Vec<RunningAppItem> {
+    Vec::new()
 }
 
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

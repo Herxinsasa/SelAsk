@@ -73,11 +73,16 @@ export function PetApp() {
     try {
       const win = getCurrentWindow();
       await win.startDragging();
-      const pos = await win.outerPosition();
-      await tauriIpc.petSavePosition(pos.x, pos.y);
     } catch {
       // Ignore canceled native window drag.
     } finally {
+      try {
+        const win = getCurrentWindow();
+        const pos = await win.outerPosition();
+        await tauriIpc.petSavePosition(pos.x, pos.y);
+      } catch {
+        // Ignore transient position sync failure.
+      }
       draggingRef.current = false;
       setHovered(false);
     }

@@ -8,6 +8,7 @@ import { useOverlayStore } from "@/stores/overlayStore";
 import type { OverlayMode } from "@/types/contract";
 import { ActionBar } from "@/windows/overlay/ActionBar";
 import { Bubble } from "@/windows/overlay/Bubble";
+import { PetMenu } from "@/windows/overlay/PetMenu";
 import { ToastPill } from "@/windows/overlay/ToastPill";
 import "@/windows/overlay/overlay.css";
 
@@ -16,7 +17,9 @@ export function OverlayApp() {
   const view = useOverlayStore((s) => s.view);
   const interactive = useOverlayStore((s) => s.interactive);
   const toastMessage = useOverlayStore((s) => s.toastMessage);
+  const toastKind = useOverlayStore((s) => s.toastKind);
   const toastSeq = useOverlayStore((s) => s.toastSeq);
+  const petMenuSeq = useOverlayStore((s) => s.petMenuSeq);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastSyncRef = useRef<string>("");
 
@@ -30,9 +33,11 @@ export function OverlayApp() {
         ? "action_bar"
         : view === "toast"
           ? "toast"
-          : interactive
-            ? "bubble_interactive"
-            : "bubble_passive";
+          : view === "pet_menu"
+            ? "pet_menu"
+            : interactive
+              ? "bubble_interactive"
+              : "bubble_passive";
 
     let rafId = 0;
     const syncSize = (): void => {
@@ -49,7 +54,9 @@ export function OverlayApp() {
       const sig =
         mode === "toast"
           ? `toast:${toastSeq}:${logicalWidth}x${logicalHeight}`
-          : `${mode}:${logicalWidth}x${logicalHeight}`;
+          : mode === "pet_menu"
+            ? `pet_menu:${petMenuSeq}:${logicalWidth}x${logicalHeight}`
+            : `${mode}:${logicalWidth}x${logicalHeight}`;
       if (sig === lastSyncRef.current) {
         return;
       }
@@ -72,20 +79,25 @@ export function OverlayApp() {
       window.cancelAnimationFrame(rafId);
       observer?.disconnect();
     };
-  }, [view, interactive, toastSeq]);
+  }, [view, interactive, toastSeq, petMenuSeq]);
 
   if (view === "hidden") {
     return null;
   }
 
+  const stageModifier =
+    view === "toast"
+      ? "overlay-stage-toast"
+      : view === "pet_menu"
+        ? "overlay-stage-menu"
+        : "";
+
   return (
-    <div
-      ref={stageRef}
-      className={`overlay-stage ${view === "toast" ? "overlay-stage-toast" : ""}`.trim()}
-    >
+    <div ref={stageRef} className={`overlay-stage ${stageModifier}`.trim()}>
       {view === "action_bar" && <ActionBar />}
       {view === "bubble" && <Bubble />}
-      {view === "toast" && <ToastPill message={toastMessage} />}
+      {view === "toast" && <ToastPill message={toastMessage} kind={toastKind} />}
+      {view === "pet_menu" && <PetMenu key={petMenuSeq} />}
     </div>
   );
 }

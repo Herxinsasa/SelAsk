@@ -1,5 +1,5 @@
 /**
- * @brief Simplified local Markdown archive directory, neutral presets, and `.md` template import.
+ * @brief Simplified local Markdown archive directory, live daily filename preview, and templates.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   FolderOpen,
+  HelpCircle,
   RotateCcw,
   Save,
   Upload,
@@ -15,11 +16,11 @@ import {
 import { RoundedSelect, type SelectOption } from "@/components/RoundedSelect";
 import { tauriIpc } from "@/services/ipc";
 import { useAppStore } from "@/stores/appStore";
-import { toAppError, type ArchiveConfig } from "@/types/contract";
+import { toAppError, type ArchiveConfig, type ToastKind } from "@/types/contract";
 import { withDrawerDialogGuard } from "@/windows/drawer/dialogGuard";
 
 interface ArchiveSettingsTabProps {
-  notify: (kind: "ok" | "err", message: string) => void;
+  notify: (kind: ToastKind, message: string) => void;
 }
 
 const PLACEHOLDERS = [
@@ -102,6 +103,14 @@ const TEMPLATE_PRESETS: readonly { id: string; label: string; content: string }[
   },
 ];
 
+function formatTodayDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function extractFilenamePrefix(template: string): string | null {
   const trimmed = template.trim();
   if (!trimmed.endsWith(DATE_SUFFIX)) {
@@ -110,7 +119,7 @@ function extractFilenamePrefix(template: string): string | null {
   return trimmed.slice(0, trimmed.length - DATE_SUFFIX.length);
 }
 
-/** @brief Settings sub-tab editing `ArchiveConfig` with presets and `.md` template file import. */
+/** @brief Settings sub-tab editing `ArchiveConfig` with live filename preview and tooltip help. */
 export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
   const config = useAppStore((s) => s.config);
   const archive = config?.archive;
@@ -179,7 +188,7 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
       const imported = await tauriIpc.archiveImportTemplate(selected);
       setDraft((prev) => (prev ? { ...prev, contentTemplate: imported.content } : prev));
       setShowAdvanced(true);
-      notify("ok", `已导入模板「${imported.fileName}」，请点击保存`);
+      notify("warn", `已导入模板「${imported.fileName}」，请点击保存`);
     } catch (err) {
       notify("err", toAppError(err).message);
     } finally {
@@ -204,7 +213,9 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
 
   const handleResetTemplate = async (): Promise<void> => {
     try {
-      await tauriIpc.configResetDefaults("archive_template");
+      const updated = await tauriIpc.configResetDefaults("archive_template");
+      lastArchiveSigRef.current = JSON.stringify(updated.archive);
+      setDraft({ ...updated.archive });
       setConfirmReset(false);
       notify("ok", "已恢复默认归档模板");
     } catch (err) {
@@ -214,6 +225,9 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
 
   const matchedPreset = TEMPLATE_PRESETS.find((p) => p.content === draft.contentTemplate)?.id;
   const filenamePrefix = extractFilenamePrefix(draft.filenameTemplate);
+  const today = formatTodayDate();
+  const previewFilename = draft.filenameTemplate.trim().replaceAll("{{date}}", today);
+
   const modelOptions: SelectOption[] = [
     {
       value: "",
@@ -227,9 +241,11 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
 
   return (
     <div className="field-stack" style={{ gap: 10 }}>
-      <div className="wire-box field-stack">
+      <div className="wire-box field-stack" style={{ gap: 10 }}>
+        <strong style={{ fontSize: 12.5 }}>存储位置</strong>
+
         <label className="field-label">
-          <span>本地归档目录</span>
+          <span>归档目录</span>
           <div className="inline-input-row">
             <input
               className="sa-input selectable mono-text"
@@ -242,44 +258,51 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
               title="选择目录"
               onClick={() => void pickDirectory()}
             >
-              <FolderOpen size={13.5} />
-              <span>浏览</span>
+              <FolderOpen size={13} />
+              <span>选择</span>
             </button>
           </div>
         </label>
 
         {filenamePrefix !== null ? (
-          <label className="field-label">
-            <span>文件名前缀</span>
-            <div className="inline-input-row" style={{ alignItems: "center" }}>
+          <div className="field-stack" style={{ gap: 5 }}>
+            <label className="field-label">
+              <span>文件名前缀（可选）</span>
               <input
                 className="sa-input selectable mono-text"
-                placeholder="留空则直接为 日期.md"
+                placeholder="例如：学习-（留空则按当天日期命名）"
                 value={filenamePrefix}
                 onChange={(e) =>
                   setDraft({ ...draft, filenameTemplate: `${e.target.value}${DATE_SUFFIX}` })
                 }
               />
-              <span className="sa-badge mono-text" style={{ flexShrink: 0 }}>
-                + 日期.md
-              </span>
+            </label>
+            <div className="archive-preview-row">
+              <span>今日将追加至</span>
+              <span className="archive-preview-name mono-text">{previewFilename}</span>
             </div>
-          </label>
+          </div>
         ) : (
-          <label className="field-label">
-            <span>文件名格式</span>
-            <input
-              className="sa-input selectable mono-text"
-              value={draft.filenameTemplate}
-              onChange={(e) => setDraft({ ...draft, filenameTemplate: e.target.value })}
-            />
-          </label>
+          <div className="field-stack" style={{ gap: 5 }}>
+            <label className="field-label">
+              <span>文件名格式</span>
+              <input
+                className="sa-input selectable mono-text"
+                value={draft.filenameTemplate}
+                onChange={(e) => setDraft({ ...draft, filenameTemplate: e.target.value })}
+              />
+            </label>
+            <div className="archive-preview-row">
+              <span>今日将追加至</span>
+              <span className="archive-preview-name mono-text">{previewFilename}</span>
+            </div>
+          </div>
         )}
       </div>
 
-      <div className="wire-box field-stack">
+      <div className="wire-box field-stack" style={{ gap: 10 }}>
         <div className="wire-row">
-          <strong style={{ fontSize: 12.5 }}>笔记格式预设与导入</strong>
+          <strong style={{ fontSize: 12.5 }}>笔记格式</strong>
           <button
             type="button"
             className="icon-sm"
@@ -287,24 +310,21 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
             onClick={() => void handleImportTemplate()}
           >
             <Upload size={12} />
-            <span>{importing ? "读取中" : "导入 .md 模板"}</span>
+            <span>{importing ? "读取中" : "导入 .md"}</span>
           </button>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        <div className="preset-seg" role="radiogroup" aria-label="笔记格式预设">
           {TEMPLATE_PRESETS.map((preset) => (
             <button
               key={preset.id}
               type="button"
-              className="icon-sm"
-              style={
-                matchedPreset === preset.id
-                  ? { background: "var(--accent)", borderColor: "var(--accent)", color: "#fff" }
-                  : undefined
-              }
+              role="radio"
+              aria-checked={matchedPreset === preset.id}
+              className={`theme-seg-btn ${matchedPreset === preset.id ? "active" : ""}`.trim()}
               onClick={() => {
                 setDraft({ ...draft, contentTemplate: preset.content });
-                notify("ok", `已套用「${preset.label}」，请点击保存`);
+                notify("warn", `已套用「${preset.label}」，请点击保存`);
               }}
             >
               {preset.label}
@@ -312,14 +332,42 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
           ))}
         </div>
 
-        <button
-          type="button"
-          className="collapse-toggle"
-          onClick={() => setShowAdvanced((v) => !v)}
-        >
-          <span>高级自定义</span>
-          {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-        </button>
+        <div className="field-label">
+          <span>直归档注解模型</span>
+          <RoundedSelect
+            value={draft.annotationProfileId ?? ""}
+            options={modelOptions}
+            onChange={(val) =>
+              setDraft({
+                ...draft,
+                annotationProfileId: val ? val : null,
+              })
+            }
+          />
+        </div>
+
+        <div className="adv-toggle-row">
+          <button
+            type="button"
+            className="collapse-toggle"
+            onClick={() => setShowAdvanced((v) => !v)}
+          >
+            <span>高级模板编辑</span>
+            {showAdvanced ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          </button>
+          <span className="help-tip-wrap">
+            <button
+              type="button"
+              className="help-tip-btn"
+              aria-label="查看高级模板编辑说明"
+            >
+              <HelpCircle size={13.5} strokeWidth={1.9} />
+            </button>
+            <span className="help-tip-pop" role="tooltip">
+              用于自定义归档写入 Markdown 的排版结构（可用变量）与直归档 AI 注解提示词；平时直接选上方预设即可。
+            </span>
+          </span>
+        </div>
 
         {showAdvanced && (
           <div className="field-stack">
@@ -356,26 +404,10 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
         )}
       </div>
 
-      <div className="wire-box field-stack">
-        <div className="field-label">
-          <span>直归档注解模型</span>
-          <RoundedSelect
-            value={draft.annotationProfileId ?? ""}
-            options={modelOptions}
-            onChange={(val) =>
-              setDraft({
-                ...draft,
-                annotationProfileId: val ? val : null,
-              })
-            }
-          />
-        </div>
-      </div>
-
       <div className="section-foot">
         <button type="button" className="sa-btn" onClick={() => setConfirmReset(true)}>
           <RotateCcw size={13} />
-          <span>恢复默认模板</span>
+          <span>恢复默认</span>
         </button>
         <button
           type="button"
@@ -384,7 +416,7 @@ export function ArchiveSettingsTab({ notify }: ArchiveSettingsTabProps) {
           onClick={() => void handleSave()}
         >
           <Save size={13} />
-          <span>{saving ? "保存中..." : "保存设置"}</span>
+          <span>{saving ? "保存中..." : "保存"}</span>
         </button>
       </div>
 

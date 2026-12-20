@@ -17,8 +17,24 @@ pub const DRAWER_MAX_LOGICAL_HEIGHT: f64 = 620.0;
 pub const DRAWER_VERTICAL_MARGIN_LOGICAL: f64 = 48.0;
 /// @brief Default gap between anchor/pet and popup in logical pixels.
 pub const POPUP_GAP_LOGICAL: f64 = 10.0;
+/// @brief Visual transparent inset around the 54x54 pixel pet inside the 88x88 window.
+pub const PET_SPRITE_INSET_LOGICAL: f64 = 17.0;
+/// @brief Desired visual gap between the pet sprite and pet-anchored popups (menu & drawer).
+pub const PET_MENU_GAP_LOGICAL: f64 = 6.0;
+/// @brief Horizontal transparent shadow padding in `.overlay-stage-menu`.
+pub const PET_MENU_PAD_X_LOGICAL: f64 = 20.0;
+/// @brief Top transparent shadow padding in `.overlay-stage-menu`.
+pub const PET_MENU_PAD_TOP_LOGICAL: f64 = 14.0;
+/// @brief Bottom transparent shadow padding in `.overlay-stage-menu`.
+pub const PET_MENU_PAD_BOTTOM_LOGICAL: f64 = 26.0;
+/// @brief Horizontal transparent padding in `.drawer-root`.
+pub const DRAWER_PAD_X_LOGICAL: f64 = 8.0;
+/// @brief Top transparent padding in `.drawer-root`.
+pub const DRAWER_PAD_TOP_LOGICAL: f64 = 6.0;
+/// @brief Bottom transparent padding in `.drawer-root`.
+pub const DRAWER_PAD_BOTTOM_LOGICAL: f64 = 10.0;
 /// @brief Default pet margin from screen work area edge in logical pixels.
-pub const PET_EDGE_MARGIN_LOGICAL: f64 = 18.0;
+pub const PET_EDGE_MARGIN_LOGICAL: f64 = 14.0;
 /// @brief Auto-revert duration for the `happy` pet state (milliseconds).
 pub const PET_HAPPY_REVERT_MS: u64 = 3000;
 /// @brief Auto-revert duration for the `error` pet state (milliseconds).
@@ -34,6 +50,7 @@ pub enum OverlayMode {
     BubblePassive,
     BubbleInteractive,
     Toast,
+    PetMenu,
 }
 
 /// @brief Runtime visibility/mode state of the `overlay` window.
@@ -56,7 +73,8 @@ pub fn style_flags_for_state(state: OverlayRuntimeState) -> OverlayStyleFlags {
     match state {
         OverlayRuntimeState::Hidden
         | OverlayRuntimeState::Visible(OverlayMode::ActionBar)
-        | OverlayRuntimeState::Visible(OverlayMode::BubblePassive) => OverlayStyleFlags {
+        | OverlayRuntimeState::Visible(OverlayMode::BubblePassive)
+        | OverlayRuntimeState::Visible(OverlayMode::PetMenu) => OverlayStyleFlags {
             no_activate: true,
             transparent: false,
             should_focus: false,
@@ -113,6 +131,105 @@ pub fn compute_drawer_pos(
         clamp_axis(x, drawer_size.0, work_area.x, work_area.width),
         clamp_axis(y, drawer_size.1, work_area.y, work_area.height),
     )
+}
+
+/// @brief Compute custom pet menu position tightly anchored (`6px` visual gap) beside the pet sprite.
+pub fn compute_pet_menu_pos(
+    pet_rect: PhysicalRect,
+    menu_win_size: (i32, i32),
+    work_area: PhysicalRect,
+    scale: f64,
+) -> (i32, i32) {
+    compute_pet_anchored_pos(
+        pet_rect,
+        menu_win_size,
+        work_area,
+        scale,
+        (
+            PET_MENU_PAD_X_LOGICAL,
+            PET_MENU_PAD_TOP_LOGICAL,
+            PET_MENU_PAD_BOTTOM_LOGICAL,
+        ),
+    )
+}
+
+/// @brief Compute settings drawer position with the exact same `6px` pet-anchored behavior as `PetMenu`.
+pub fn compute_drawer_beside_pet_pos(
+    pet_rect: PhysicalRect,
+    drawer_win_size: (i32, i32),
+    work_area: PhysicalRect,
+    scale: f64,
+) -> (i32, i32) {
+    compute_pet_anchored_pos(
+        pet_rect,
+        drawer_win_size,
+        work_area,
+        scale,
+        (
+            DRAWER_PAD_X_LOGICAL,
+            DRAWER_PAD_TOP_LOGICAL,
+            DRAWER_PAD_BOTTOM_LOGICAL,
+        ),
+    )
+}
+
+fn compute_pet_anchored_pos(
+    pet_rect: PhysicalRect,
+    popup_win_size: (i32, i32),
+    work_area: PhysicalRect,
+    scale: f64,
+    pad_logical: (f64, f64, f64),
+) -> (i32, i32) {
+    let s = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
+    let pet_inset = (PET_SPRITE_INSET_LOGICAL * s).round() as i32;
+    let gap = (PET_MENU_GAP_LOGICAL * s).round() as i32;
+    let pad_x = (pad_logical.0 * s).round() as i32;
+    let pad_top = (pad_logical.1 * s).round() as i32;
+    let pad_bottom = (pad_logical.2 * s).round() as i32;
+    let edge = (6.0 * s).round() as i32;
+
+    let sprite_left = pet_rect.x + pet_inset;
+    let sprite_right = pet_rect.x + pet_rect.width - pet_inset;
+    let sprite_top = pet_rect.y + pet_inset;
+    let sprite_bottom = pet_rect.y + pet_rect.height - pet_inset;
+
+    let pet_center_x = pet_rect.x + pet_rect.width / 2;
+    let pet_center_y = pet_rect.y + pet_rect.height / 2;
+    let area_mid_x = work_area.x + work_area.width / 2;
+    let area_mid_y = work_area.y + work_area.height / 2;
+
+    let raw_x = if pet_center_x > area_mid_x {
+        sprite_left - gap - (popup_win_size.0 - pad_x)
+    } else {
+        sprite_right + gap - pad_x
+    };
+    let min_x = work_area.x + edge - pad_x;
+    let max_x = (work_area.x + work_area.width - edge - (popup_win_size.0 - pad_x)).max(min_x);
+    let x = raw_x.clamp(min_x, max_x);
+
+    let raw_y = if pet_center_y > area_mid_y {
+        sprite_bottom - (popup_win_size.1 - pad_bottom)
+    } else {
+        sprite_top - pad_top
+    };
+    let min_y = work_area.y + edge - pad_top;
+    let max_y =
+        (work_area.y + work_area.height - edge - (popup_win_size.1 - pad_bottom)).max(min_y);
+    let y = raw_y.clamp(min_y, max_y);
+
+    (x, y)
+}
+
+/// @brief Clamp a window rectangle `(left, top, right, bottom)` strictly inside `work_area`.
+pub fn clamp_window_rect_to_work_area(
+    rect: (i32, i32, i32, i32),
+    work_area: PhysicalRect,
+) -> (i32, i32, i32, i32) {
+    let w = (rect.2 - rect.0).max(1);
+    let h = (rect.3 - rect.1).max(1);
+    let left = clamp_axis(rect.0, w, work_area.x, work_area.width);
+    let top = clamp_axis(rect.1, h, work_area.y, work_area.height);
+    (left, top, left + w, top + h)
 }
 
 /// @brief Compute toast pill physical position centered/right-aligned above `pet_rect`.
@@ -341,6 +458,18 @@ pub fn apply_overlay_win32_styles(hwnd_raw: isize, flags: OverlayStyleFlags) {
     }
 }
 
+/// @brief Install a lightweight Win32 `WM_MOVING` subclass keeping the pet strictly inside desktop work areas.
+pub fn install_pet_work_area_clamp(hwnd_raw: isize) {
+    #[cfg(windows)]
+    {
+        win_impl::install_pet_work_area_clamp(hwnd_raw);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd_raw;
+    }
+}
+
 /// @brief Extract a raw Win32 `isize` window handle from a Tauri `WebviewWindow`.
 pub fn window_raw_hwnd(window: &tauri::WebviewWindow) -> Option<isize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -361,19 +490,84 @@ mod win_impl {
     use std::ffi::c_void;
 
     use windows::core::{w, PCWSTR};
-    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     use windows::Win32::System::Registry::{
         RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
         KEY_READ, REG_SZ, REG_VALUE_TYPE,
     };
-    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::Shell::{
+        DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass, ShellExecuteW,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, MessageBoxW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, IDYES,
-        MB_ICONWARNING, MB_YESNO, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SW_SHOWNORMAL, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+        GetCursorPos, GetWindowLongPtrW, MessageBoxW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE,
+        IDYES, MB_ICONWARNING, MB_YESNO, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_NOZORDER, SW_SHOWNORMAL, WM_MOVING, WM_NCDESTROY, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
     };
 
-    use super::{is_valid_webview2_version, OverlayStyleFlags};
+    use super::{
+        clamp_window_rect_to_work_area, is_valid_webview2_version, OverlayStyleFlags, PhysicalRect,
+    };
+
+    const PET_CLAMP_SUBCLASS_ID: usize = 0x5345_4C41;
+
+    pub fn install_pet_work_area_clamp(hwnd_raw: isize) {
+        if hwnd_raw == 0 {
+            return;
+        }
+        let hwnd = HWND(hwnd_raw as *mut c_void);
+        // SAFETY: Installs a standard ComCtl32 window subclass on our own `pet` HWND.
+        let _ = unsafe {
+            SetWindowSubclass(hwnd, Some(pet_clamp_subclass_proc), PET_CLAMP_SUBCLASS_ID, 0)
+        };
+    }
+
+    unsafe extern "system" fn pet_clamp_subclass_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        uid_subclass: usize,
+        _ref_data: usize,
+    ) -> LRESULT {
+        if msg == WM_NCDESTROY {
+            let _ = RemoveWindowSubclass(hwnd, Some(pet_clamp_subclass_proc), uid_subclass);
+            return DefSubclassProc(hwnd, msg, wparam, lparam);
+        }
+        if msg == WM_MOVING && lparam.0 != 0 {
+            // SAFETY: Win32 guarantees `lparam` points to a mutable `RECT` during `WM_MOVING`.
+            let rect = &mut *(lparam.0 as *mut RECT);
+            let mut cursor = POINT::default();
+            let monitor = if GetCursorPos(&mut cursor).is_ok() {
+                MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST)
+            } else {
+                MonitorFromRect(rect, MONITOR_DEFAULTTONEAREST)
+            };
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            if GetMonitorInfoW(monitor, &mut info).as_bool() {
+                let wa = PhysicalRect {
+                    x: info.rcWork.left,
+                    y: info.rcWork.top,
+                    width: info.rcWork.right - info.rcWork.left,
+                    height: info.rcWork.bottom - info.rcWork.top,
+                };
+                let (l, t, r, b) = clamp_window_rect_to_work_area(
+                    (rect.left, rect.top, rect.right, rect.bottom),
+                    wa,
+                );
+                rect.left = l;
+                rect.top = t;
+                rect.right = r;
+                rect.bottom = b;
+            }
+        }
+        DefSubclassProc(hwnd, msg, wparam, lparam)
+    }
 
     pub fn apply_overlay_styles(hwnd_raw: isize, flags: OverlayStyleFlags) {
         if hwnd_raw == 0 {
@@ -539,8 +733,31 @@ mod tests {
         let toast = style_flags_for_state(OverlayRuntimeState::Visible(OverlayMode::Toast));
         assert!(toast.no_activate && toast.transparent && !toast.should_focus);
 
+        let pet_menu = style_flags_for_state(OverlayRuntimeState::Visible(OverlayMode::PetMenu));
+        assert!(pet_menu.no_activate && !pet_menu.transparent && !pet_menu.should_focus);
+
         let hidden = style_flags_for_state(OverlayRuntimeState::Hidden);
         assert!(hidden.no_activate && !hidden.transparent && !hidden.should_focus);
+    }
+
+    #[test]
+    fn pet_menu_anchors_tightly_and_clamp_keeps_pet_out_of_taskbar() {
+        let wa = primary();
+        let pet = PhysicalRect { x: 1818, y: 938, width: 88, height: 88 };
+        let (mx, my) = compute_pet_menu_pos(pet, (212, 224), wa, 1.0);
+        // Card right edge = mx + 212 - 20; sprite left edge = 1818 + 17 = 1835; gap = 6px.
+        assert_eq!(mx + 212 - 20, 1835 - 6);
+        // Card bottom edge = my + 224 - 26; sprite bottom = 938 + 88 - 17 = 1009.
+        assert_eq!(my + 224 - 26, 1009);
+
+        let (dx, dy) = compute_drawer_beside_pet_pos(pet, (380, 620), wa, 1.0);
+        // Drawer card right edge = dx + 380 - 8; sprite left = 1835; gap = 6px.
+        assert_eq!(dx + 380 - 8, 1835 - 6);
+        // Drawer card bottom edge = dy + 620 - 10; sprite bottom = 1009.
+        assert_eq!(dy + 620 - 10, 1009);
+
+        let clamped = clamp_window_rect_to_work_area((1860, 1010, 1948, 1098), wa);
+        assert_eq!(clamped, (1832, 952, 1920, 1040));
     }
 
     #[test]
