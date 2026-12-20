@@ -33,6 +33,10 @@
   cursor: grab;
 }
 
+.drawer-head:active {
+  cursor: grabbing;
+}
+
 .drawer-tabs {
   display: flex;
   gap: 6px;

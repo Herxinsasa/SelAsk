@@ -24,7 +24,7 @@
   transition: transform 0.16s ease, filter 0.18s ease;
 }
 
-.pet-hit:hover {
+.pet-hit.is-hovered {
   transform: translateY(-2px);
   filter:
     drop-shadow(0 0 7px rgba(91, 92, 230, 0.68))
@@ -35,7 +35,7 @@ html[data-theme="dark"] .pet-hit {
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.28));
 }
 
-html[data-theme="dark"] .pet-hit:hover {
+html[data-theme="dark"] .pet-hit.is-hovered {
   filter:
     drop-shadow(0 0 8px rgba(124, 125, 242, 0.78))
     drop-shadow(0 0 15px rgba(165, 166, 255, 0.4));

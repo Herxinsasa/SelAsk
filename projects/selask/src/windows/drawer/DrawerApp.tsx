@@ -2,8 +2,7 @@
  * @brief Slide-in settings and archived history drawer window (`label: "drawer"`).
  */
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { History, Settings, X } from "lucide-react";
 import { tauriIpc } from "@/services/ipc";
 import { useAppStore } from "@/stores/appStore";
@@ -99,22 +98,11 @@ export function DrawerApp({ openSignal }: DrawerAppProps) {
     }
   };
 
-  const handleHeadMouseDown = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) {
-      return;
-    }
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("button, input, select, textarea, a")) {
-      return;
-    }
-    void getCurrentWindow().startDragging().catch(() => {});
-  };
-
   return (
     <div className="drawer-root">
       <div className="drawer-card" role="dialog" aria-label="SelAsk 设置与历史归档">
-        <div className="drawer-head" onMouseDown={handleHeadMouseDown}>
-          <div className="drawer-tabs">
+        <div className="drawer-head" data-tauri-drag-region>
+          <div className="drawer-tabs" data-tauri-drag-region>
             <button
               type="button"
               className={`sa-btn ${tab === "settings" ? "sa-btn-primary" : ""}`.trim()}

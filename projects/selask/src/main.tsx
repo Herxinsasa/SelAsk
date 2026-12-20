@@ -29,6 +29,7 @@ import { PetApp } from "@/windows/pet/PetApp";
 import "@/styles/tokens.css";
 
 type WindowLabel = "pet" | "overlay" | "drawer";
+const BOOTSTRAP_RETRY_DELAYS_MS = [80, 160, 240, 400, 600] as const;
 
 function resolveWindowLabel(): WindowLabel {
   try {
@@ -104,7 +105,17 @@ function RootRouter({ label }: { label: WindowLabel }) {
 
       if (label === "overlay") {
         await addTargeted<ShowActionBarEvent>(EVENT_NAMES.SHOW_ACTION_BAR, (payload) => {
-          void overlayStore.getState().handleShowActionBar(payload.selection);
+          void (async () => {
+            if (!useAppStore.getState().config) {
+              try {
+                const boot = await tauriIpc.appGetBootstrap();
+                useAppStore.getState().setBootstrap(boot);
+              } catch {
+                // Keep going if bootstrap fails transiently; action bar stays safe.
+              }
+            }
+            await overlayStore.getState().handleShowActionBar(payload.selection);
+          })();
         });
         await addTargeted<ShowToastEvent>(EVENT_NAMES.SHOW_TOAST, (payload) => {
           overlayStore.getState().handleShowToast(payload.message);
@@ -123,12 +134,25 @@ function RootRouter({ label }: { label: WindowLabel }) {
         });
       }
 
-      if (!active) {
-        return;
-      }
-      const bootstrap = await tauriIpc.appGetBootstrap();
-      if (active) {
-        useAppStore.getState().setBootstrap(bootstrap);
+      for (let attempt = 0; attempt <= BOOTSTRAP_RETRY_DELAYS_MS.length; attempt += 1) {
+        if (!active || useAppStore.getState().ready) {
+          return;
+        }
+        try {
+          const bootstrap = await tauriIpc.appGetBootstrap();
+          if (active) {
+            useAppStore.getState().setBootstrap(bootstrap);
+          }
+          return;
+        } catch {
+          const delay = BOOTSTRAP_RETRY_DELAYS_MS[attempt];
+          if (delay === undefined || !active) {
+            return;
+          }
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, delay);
+          });
+        }
       }
     };
 

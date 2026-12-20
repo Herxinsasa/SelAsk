@@ -58,8 +58,10 @@ pub trait SelectionHost: Send + Sync + 'static {
     fn on_drawer_outside_click(&self);
 }
 
-const TYPING_COOLDOWN: Duration = Duration::from_millis(350);
+const TYPING_COOLDOWN: Duration = Duration::from_millis(700);
 const MAX_DRAG_DURATION: Duration = Duration::from_secs(8);
+const EMPTY_LINE_COPY_MAX_DY_LOGICAL_PX: f64 = 10.0;
+const EMPTY_LINE_COPY_MAX_DX_LOGICAL_PX: f64 = 18.0;
 
 #[derive(Debug, Clone, Copy)]
 struct PendingDown {
@@ -68,6 +70,7 @@ struct PendingDown {
     top_hwnd: isize,
     hit_test: HitTestKind,
     down_at: Instant,
+    started_in_typing_cooldown: bool,
     saw_key_during_drag: bool,
 }
 
@@ -118,6 +121,8 @@ fn run_worker_loop(rx: Receiver<RawInputEvent>, host: Arc<dyn SelectionHost>) {
                     top_hwnd: meta.top_hwnd,
                     hit_test: meta.hit_test,
                     down_at: Instant::now(),
+                    started_in_typing_cooldown: last_key_at
+                        .is_some_and(|t| t.elapsed() < TYPING_COOLDOWN),
                     saw_key_during_drag: false,
                 });
             }
@@ -131,7 +136,8 @@ fn run_worker_loop(rx: Receiver<RawInputEvent>, host: Arc<dyn SelectionHost>) {
                 let Some(down) = pending_down.take() else {
                     continue;
                 };
-                if down.saw_key_during_drag
+                if down.started_in_typing_cooldown
+                    || down.saw_key_during_drag
                     || down.down_at.elapsed() > MAX_DRAG_DURATION
                     || last_key_at.is_some_and(|t| t.elapsed() < TYPING_COOLDOWN)
                 {
@@ -184,8 +190,12 @@ fn handle_left_up(
         UiaOutcome::Password | UiaOutcome::Empty => return,
         UiaOutcome::Text(found) => found,
         UiaOutcome::Unavailable => match capture_via_clipboard() {
-            Some(found) => found,
-            None => return,
+            Some(found)
+                if !is_likely_empty_line_copy(&found, (down.x, down.y), up, meta.scale_factor) =>
+            {
+                found
+            }
+            _ => return,
         },
     };
     if text.trim().is_empty() {
@@ -201,4 +211,62 @@ fn handle_left_up(
         anchor_y: up.1,
         captured_at: Local::now().to_rfc3339_opts(SecondsFormat::Secs, false),
     });
+}
+
+fn is_likely_empty_line_copy(
+    text: &str,
+    down: (i32, i32),
+    up: (i32, i32),
+    scale_factor: f64,
+) -> bool {
+    if !text.ends_with('\n') {
+        return false;
+    }
+    let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let dx = f64::from((up.0 - down.0).abs());
+    let dy = f64::from((up.1 - down.1).abs());
+    dy < EMPTY_LINE_COPY_MAX_DY_LOGICAL_PX * scale && dx < EMPTY_LINE_COPY_MAX_DX_LOGICAL_PX * scale
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_likely_empty_line_copy;
+
+    #[test]
+    fn suppresses_short_jitter_whole_line_copy_while_allowing_real_selections() {
+        assert!(is_likely_empty_line_copy(
+            "const x = 1;\r\n",
+            (100, 200),
+            (110, 202),
+            1.0
+        ));
+        assert!(is_likely_empty_line_copy(
+            "let s = \"hi\";\n",
+            (100, 200),
+            (120, 205),
+            1.5
+        ));
+        assert!(!is_likely_empty_line_copy(
+            "hello world",
+            (100, 200),
+            (110, 202),
+            1.0
+        ));
+        assert!(!is_likely_empty_line_copy(
+            "selected line\r\n",
+            (100, 200),
+            (180, 202),
+            1.0
+        ));
+        assert!(!is_likely_empty_line_copy(
+            "line 1\r\nline 2\r\n",
+            (100, 200),
+            (105, 240),
+            1.0
+        ));
+    }
 }

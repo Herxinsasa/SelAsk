@@ -157,6 +157,7 @@ pub struct AppState {
     hook: Mutex<Option<HookHandle>>,
     is_quitting: AtomicBool,
     drawer_dialog_open: AtomicBool,
+    drawer_positioned: AtomicBool,
 }
 
 impl AppState {
@@ -176,6 +177,7 @@ impl AppState {
             hook: Mutex::new(None),
             is_quitting: AtomicBool::new(false),
             drawer_dialog_open: AtomicBool::new(false),
+            drawer_positioned: AtomicBool::new(false),
         }
     }
 
@@ -254,6 +256,16 @@ impl AppState {
     /// @brief Return whether a modal picker launched from `drawer` is open (suppresses blur hide).
     pub fn is_drawer_dialog_open(&self) -> bool {
         self.drawer_dialog_open.load(Ordering::SeqCst)
+    }
+
+    /// @brief Return whether `drawer` has already been placed on screen during this session.
+    pub fn is_drawer_positioned(&self) -> bool {
+        self.drawer_positioned.load(Ordering::SeqCst)
+    }
+
+    /// @brief Mark `drawer` as positioned so subsequent opens preserve manual drag coordinates.
+    pub fn mark_drawer_positioned(&self) {
+        self.drawer_positioned.store(true, Ordering::SeqCst);
     }
 }
 
@@ -403,7 +415,7 @@ pub fn hide_overlay_window_only(app: &AppHandle, state: &AppState) {
     }
 }
 
-/// @brief Position and display the `drawer` window inward from the docked `pet` window.
+/// @brief Display the `drawer` window, placing it beside the pet on first open without following later pet drags.
 pub fn open_drawer_internal(
     app: &AppHandle,
     tab: DrawerTab,
@@ -412,10 +424,15 @@ pub fn open_drawer_internal(
     let drawer = app
         .get_webview_window(WIN_DRAWER)
         .ok_or_else(|| AppError::new(ErrorCode::SystemError, "设置抽屉窗口不存在"))?;
-    let (x, y, phys_w, phys_h) = compute_drawer_layout(app);
-
-    let _ = drawer.set_size(PhysicalSize::new(phys_w.max(1) as u32, phys_h.max(1) as u32));
-    let _ = drawer.set_position(PhysicalPosition::new(x, y));
+    let state = app.state::<AppState>();
+    let needs_initial_layout =
+        !state.is_drawer_positioned() || !is_drawer_on_any_monitor(app, &drawer);
+    if needs_initial_layout {
+        let (x, y, phys_w, phys_h) = compute_drawer_initial_layout(app);
+        let _ = drawer.set_size(PhysicalSize::new(phys_w.max(1) as u32, phys_h.max(1) as u32));
+        let _ = drawer.set_position(PhysicalPosition::new(x, y));
+        state.mark_drawer_positioned();
+    }
     let _ = drawer.unminimize();
     let _ = drawer.show();
     let _ = drawer.set_focus();
@@ -432,7 +449,20 @@ pub fn hide_drawer_internal(app: &AppHandle) {
     }
 }
 
-fn compute_drawer_layout(app: &AppHandle) -> (i32, i32, i32, i32) {
+fn is_drawer_on_any_monitor(app: &AppHandle, drawer: &WebviewWindow) -> bool {
+    let (Ok(pos), Ok(size)) = (drawer.outer_position(), drawer.outer_size()) else {
+        return false;
+    };
+    if size.width == 0 || size.height == 0 {
+        return false;
+    }
+    let cx = pos.x + (size.width as i32) / 2;
+    let cy = pos.y + (size.height as i32) / 2;
+    let (monitors, _, _) = all_monitors(app);
+    monitors.iter().any(|wa| wa.contains(cx, cy))
+}
+
+fn compute_drawer_initial_layout(app: &AppHandle) -> (i32, i32, i32, i32) {
     let pet_rect = read_pet_rect(app);
     let pet_center = (pet_rect.x + pet_rect.width / 2, pet_rect.y + pet_rect.height / 2);
     let (work_area, scale) = monitor_for_point(app, pet_center);

@@ -71,9 +71,9 @@ mod win_impl {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-        TranslateMessage, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT,
-        WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-        WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN,
+        TranslateMessage, UnhookWindowsHookEx, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG,
+        MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
+        WM_LBUTTONUP, WM_MBUTTONDOWN, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
     use super::{HookHandle, RawInputEvent};
@@ -173,14 +173,18 @@ mod win_impl {
     unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let msg = wparam.0 as u32;
-            if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
+            let is_down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
+            let is_up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+            if is_down || is_up {
                 // SAFETY: `lparam` points to `KBDLLHOOKSTRUCT` for `HC_ACTION` in `WH_KEYBOARD_LL`.
                 let info = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-                let vk = info.vkCode as u16;
-                if vk == VK_ESCAPE.0 {
-                    emit_non_blocking(RawInputEvent::EscapePressed);
-                } else if !is_modifier_vk(vk) {
-                    emit_non_blocking(RawInputEvent::KeyActivity);
+                if (info.flags.0 & LLKHF_INJECTED.0) == 0 {
+                    let vk = info.vkCode as u16;
+                    if is_down && vk == VK_ESCAPE.0 {
+                        emit_non_blocking(RawInputEvent::EscapePressed);
+                    } else if !is_modifier_vk(vk) {
+                        emit_non_blocking(RawInputEvent::KeyActivity);
+                    }
                 }
             }
         }

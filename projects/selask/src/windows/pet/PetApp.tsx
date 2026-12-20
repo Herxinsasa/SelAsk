@@ -2,7 +2,7 @@
  * @brief Always-on-top transparent desktop pet window (`label: "pet"`).
  */
 
-import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PixelPet } from "@/components/PixelPet";
 import { tauriIpc } from "@/services/ipc";
@@ -15,6 +15,7 @@ const PET_RENDER_SIZE = 54;
 
 /** @brief Floating pixel pet with hover state swap, back-glow, 4px drag threshold, and native menu. */
 export function PetApp() {
+  const ready = useAppStore((s) => s.ready);
   const activePetId = useAppStore((s) => s.config?.activePetId ?? "octo");
   const pets = useAppStore((s) => s.pets);
   const petState = useAppStore((s) => s.petState);
@@ -22,6 +23,27 @@ export function PetApp() {
   const [hovered, setHovered] = useState(false);
   const downPosRef = useRef<{ x: number; y: number } | null>(null);
   const draggingRef = useRef(false);
+
+  useEffect(() => {
+    const clearHover = (): void => {
+      setHovered(false);
+    };
+    window.addEventListener("blur", clearHover);
+    document.addEventListener("mouseleave", clearHover);
+    return () => {
+      window.removeEventListener("blur", clearHover);
+      document.removeEventListener("mouseleave", clearHover);
+    };
+  }, []);
+
+  const openContextMenu = async (): Promise<void> => {
+    setHovered(false);
+    try {
+      await tauriIpc.petShowContextMenu();
+    } finally {
+      setHovered(false);
+    }
+  };
 
   const handlePointerDown = (event: PointerEvent<HTMLButtonElement>): void => {
     if (event.button !== 0) {
@@ -46,6 +68,7 @@ export function PetApp() {
     }
     draggingRef.current = true;
     downPosRef.current = null;
+    setHovered(false);
     void tauriIpc.drawerHide();
     try {
       const win = getCurrentWindow();
@@ -56,6 +79,7 @@ export function PetApp() {
       // Ignore canceled native window drag.
     } finally {
       draggingRef.current = false;
+      setHovered(false);
     }
   };
 
@@ -71,14 +95,18 @@ export function PetApp() {
     if (petState === "error") {
       await tauriIpc.petClearError();
     } else {
-      await tauriIpc.petShowContextMenu();
+      await openContextMenu();
     }
   };
 
   const handleContextMenu = async (event: MouseEvent<HTMLButtonElement>): Promise<void> => {
     event.preventDefault();
-    await tauriIpc.petShowContextMenu();
+    await openContextMenu();
   };
+
+  if (!ready) {
+    return null;
+  }
 
   const stateTitle = `SelAsk · ${PET_STATE_LABELS[petState]}`;
 
@@ -86,10 +114,11 @@ export function PetApp() {
     <div className="pet-root">
       <button
         type="button"
-        className={`pet-hit pet-state-${petState}`}
+        className={`pet-hit pet-state-${petState} ${hovered ? "is-hovered" : ""}`.trim()}
         title={petState === "error" ? `${stateTitle}（点击清除提示）` : `${stateTitle}（点击打开菜单，拖拽贴边）`}
         aria-label={stateTitle}
-        onMouseEnter={() => setHovered(true)}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
         onMouseLeave={() => setHovered(false)}
         onPointerDown={handlePointerDown}
         onPointerMove={(e) => void handlePointerMove(e)}
@@ -97,6 +126,7 @@ export function PetApp() {
         onPointerCancel={() => {
           downPosRef.current = null;
           draggingRef.current = false;
+          setHovered(false);
         }}
         onContextMenu={(e) => void handleContextMenu(e)}
       >

@@ -63,6 +63,7 @@ export const useAppStore = create<AppStoreState>((set) => ({
   applyConfigUpdated: (payload) => {
     applyTheme(payload.config.theme);
     set({
+      ready: true,
       config: payload.config,
       pets: payload.pets,
     });

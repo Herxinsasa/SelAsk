@@ -2,8 +2,18 @@
 
 /// @brief Minimum logical-pixel drag distance required before treating a release as text selection.
 pub const MIN_DRAG_LOGICAL_PX: f64 = 6.0;
-/// @brief Shell desktop and non-edit explorer window classes ignored for auto-selection.
-const IGNORED_SHELL_CLASSES: &[&str] = &["Progman", "WorkerW", "SysListView32"];
+/// @brief Shell desktop, IME candidate popups, and non-edit explorer window classes ignored for auto-selection.
+const IGNORED_SHELL_CLASSES: &[&str] = &[
+    "Progman",
+    "WorkerW",
+    "SysListView32",
+    "IME",
+    "MSCTFIME UI",
+    "CiceroUIWndFrame",
+    "SoPY_Comp",
+    "SoPY_Status",
+    "Microsoft.IME.UIManager.CandidateWindow.Host",
+];
 /// @brief Epsilon for floating-point distance comparisons.
 const DISTANCE_EPSILON: f64 = 1e-6;
 
@@ -191,7 +201,15 @@ mod tests {
         c.up_top_hwnd = 0x2002;
         assert_eq!(should_trigger_selection(&c), Err(RejectReason::CrossWindowDrag));
 
-        for cls in ["Progman", "WorkerW", "SysListView32"] {
+        for cls in [
+            "Progman",
+            "WorkerW",
+            "SysListView32",
+            "IME",
+            "MSCTFIME UI",
+            "SoPY_Comp",
+            "Microsoft.IME.UIManager.CandidateWindow.Host",
+        ] {
             let mut c = valid_candidate();
             c.window_class = cls.to_string();
             assert_eq!(should_trigger_selection(&c), Err(RejectReason::IgnoredWindowClass));
